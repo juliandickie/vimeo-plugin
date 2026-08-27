@@ -31,6 +31,7 @@ Update version in .claude-plugin/plugin.json before tagging.
 
 ## Scope
 
-Phase 1 only - auth, engine, manifest, captions, metadata, source replace,
-reconcile. Phase 2 is new-video upload. Phase 3 is folders and showcases. See
+Phase 1 and Phase 2 are implemented - auth, engine, manifest, captions,
+metadata, source replace, reconcile, and new-video upload with folder
+placement. Phase 3 (folders and showcases management) is future work. See
 docs/superpowers/specs for the design spec.

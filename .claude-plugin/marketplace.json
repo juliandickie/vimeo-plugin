@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
   "name": "vimeo-plugin",
-  "description": "Standalone single-plugin marketplace for the Vimeo plugin. Pushes Descript exports from Google Drive into the iDD Vimeo library - multi-language captions, metadata sync, and gated source replacement.",
+  "description": "Standalone single-plugin marketplace for the Vimeo plugin. Pushes Descript exports from Google Drive into the iDD Vimeo library - multi-language captions, metadata sync, gated source replacement, and new-video upload with folder placement.",
   "owner": {
     "name": "Julian Dickie"
   },

@@ -1,9 +1,9 @@
 # Vimeo Plugin
 
 Pushes Descript exports from Google Drive into the existing iDD Vimeo library
-- multi-language captions, title and description, and gated source-file
-replacement - driven by a persistent Google Sheet manifest read through the
-Scribe plugin.
+- multi-language captions, title and description, gated source-file
+replacement, and new-video upload with folder placement - driven by a
+persistent Google Sheet manifest read through the Scribe plugin.
 
 ## Requirements
 
