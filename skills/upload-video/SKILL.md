@@ -17,7 +17,7 @@ the replace-source double gate.
 plus new_video rows with status failed whose vimeo_video_id is filled
 (placement-recovery candidates - the upload already happened and only
 placement or polling remains), applying any --filter. A new_video row can
-only be uploaded once, so changed rows are NOT selected here. A changed
+only be uploaded once, so changed rows are never selected for upload. A changed
 new_video row means the Drive file was updated after the upload already
 happened - surface it as blocked in the dry-run plan with reason "content
 changed after upload - use /vimeo:replace-source", and never upload it or

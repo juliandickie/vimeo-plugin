@@ -31,7 +31,8 @@ These findings were accepted to ride to a follow-up rather than block the 0.2.0 
   rows whose vimeo_video_id is already filled (a changed status is
   unreachable before a new_video row has been uploaded and synced at least
   once), but the bullet does not say so explicitly. skills/upload-video/SKILL.md
-  never mentions the blocked state at all, even though its own step 1
+  names the blocked state in step 1 but lacks explicit exclusion rules for
+  blocked rows, the way replace-source does, even though its own step 1
   selection runs through the same reconcile procedure and can encounter
   blocked new_video rows.
 
