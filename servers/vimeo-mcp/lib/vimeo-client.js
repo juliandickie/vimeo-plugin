@@ -107,6 +107,29 @@ export class VimeoClient {
     })
   }
 
+  uploadVideo (filePath, { name, description } = {}) {
+    const params = {}
+    if (name !== undefined) params.name = name
+    if (description !== undefined) params.description = description
+    return new Promise((resolve, reject) => {
+      this._client.upload(
+        filePath,
+        params,
+        (uri) => resolve(uri),
+        () => {},
+        (err) => reject(new Error(typeof err === 'string' ? err : (err.message || 'upload failed')))
+      )
+    })
+  }
+
+  async moveVideoToFolder (folderId, videoId) {
+    const res = await this._request({
+      path: `/me/projects/${folderId}/videos/${videoId}`,
+      method: 'PUT'
+    })
+    return res.statusCode
+  }
+
   async getUploadStatus (videoId) {
     const res = await this._request({
       path: `/videos/${videoId}?fields=upload.status,transcode.status`,

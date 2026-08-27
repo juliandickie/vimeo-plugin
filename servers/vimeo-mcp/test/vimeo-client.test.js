@@ -140,3 +140,46 @@ test('listVersions returns the data array', async () => {
   assert.equal(v[0].uri, '/videos/123/versions/9')
   assert.equal(v[0].filename, 'rev2.mp4')
 })
+
+test('uploadVideo resolves the uri from the upload complete callback and passes params', async () => {
+  const calls = []
+  const fake = {
+    request: (o, cb) => cb(null, {}, 200, {}),
+    upload: (file, params, complete) => {
+      calls.push({ file, params })
+      complete('/videos/987654')
+    }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  const uri = await c.uploadVideo('/tmp/new.mp4', { name: 'Course Intro', description: 'Module 1' })
+  assert.equal(uri, '/videos/987654')
+  assert.equal(calls[0].file, '/tmp/new.mp4')
+  assert.deepEqual(calls[0].params, { name: 'Course Intro', description: 'Module 1' })
+})
+
+test('uploadVideo omits undefined params and rejects on error callback', async () => {
+  const fake = {
+    request: (o, cb) => cb(null, {}, 200, {}),
+    upload: (file, params, complete, progress, error) => {
+      assert.deepEqual(params, { name: 'Only Name' })
+      error('tus exploded')
+    }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  await assert.rejects(
+    () => c.uploadVideo('/tmp/new.mp4', { name: 'Only Name' }),
+    (e) => e.message === 'tus exploded'
+  )
+})
+
+test('moveVideoToFolder PUTs the projects path and returns the status code', async () => {
+  const seen = []
+  const fake = {
+    request: (o, cb) => { seen.push(o); cb(null, {}, 204, {}) }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  const code = await c.moveVideoToFolder('555', '987654')
+  assert.equal(code, 204)
+  assert.equal(seen[0].method, 'PUT')
+  assert.equal(seen[0].path, '/me/projects/555/videos/987654')
+})
