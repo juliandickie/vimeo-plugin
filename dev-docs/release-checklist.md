@@ -22,9 +22,16 @@ servers/vimeo-mcp/index.js.
    or by reading ~/.claude/plugins/cache - the installed cache staying on an
    old version is a known recurring gotcha.
 7. Manual smoke per docs test strategy - one disposable-video run, eyes on the
-   Vimeo library UI, never an exit code. The token used for this smoke must be
-   generated fresh from the documented scope list (all five), never an
-   all-scopes PAT, or the scope coverage proves nothing for new installs. The
-   smoke MUST exercise a folder move - that is the empirical tiebreaker that
-   confirms the edit scope suffices against the stale vendored-spec interact
-   claim.
+   Vimeo library UI, never an exit code, and it MUST exercise a folder move.
+   The smoke has two separable jobs; do not conflate them.
+   - The release smoke runs with the PRODUCTION token (the one the plugin
+     actually uses day to day). Testing in production state is the point -
+     this validates the release for the account that runs it.
+   - Scope-documentation validation is a separate, one-time check - a
+     throwaway token generated fresh from the documented scope list (all
+     five) run through the same smoke, which empirically confirms the
+     documented scopes suffice for a new install, folder move included
+     (settling the stale vendored-spec interact claim). Optional diligence,
+     not a release gate. A broad-scope production token passing the smoke
+     proves nothing about the documented list - never present it as if it
+     does.
