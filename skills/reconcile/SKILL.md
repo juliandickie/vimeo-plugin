@@ -10,10 +10,11 @@ argument-hint: "[--filter <substring>]"
 Read-only. Never writes to Vimeo or the manifest. This is the canonical
 planning procedure. It is user-invokable as /vimeo:reconcile and is not
 auto-triggered from ambient context. The push skills (/vimeo:sync-captions,
-/vimeo:sync-metadata, /vimeo:replace-source) reuse it by following these same
-steps as prose to build the plan they ask the user to approve. The
-disable-model-invocation flag only stops ambient auto-activation; it does not
-stop a push skill from following this documented procedure.
+/vimeo:sync-metadata, /vimeo:replace-source, /vimeo:upload-video) reuse it by
+following these same steps as prose to build the plan they ask the user to
+approve. The disable-model-invocation flag only stops ambient
+auto-activation; it does not stop a push skill from following this
+documented procedure.
 
 ## Manifest status meanings
 
@@ -54,9 +55,12 @@ contains the substring.
 
    - new_video rows - planned action "upload" when vimeo_video_id is
    empty, "finish placement" when vimeo_video_id is filled but status is
-   not synced (upload already happened - the plan must never re-upload).
-   Annotate blocked, in the plan only, while a prior upload or transcode
-   for the row is still in progress.
+   not synced (upload already happened - the plan must never re-upload). A
+   new_video row can only be uploaded once, so a changed new_video row plans
+   as blocked with reason "content changed after upload - use
+   /vimeo:replace-source", never as upload or finish placement. Annotate
+   blocked, in the plan only, while a prior upload or transcode for the row
+   is still in progress.
 
 4. Present a per-row table - row_id, asset_type, vimeo_video_id, language,
 planned action (create, replace, update, replace-source, upload, finish

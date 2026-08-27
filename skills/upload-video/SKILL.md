@@ -13,10 +13,15 @@ the replace-source double gate.
 
 ## Steps
 
-1. Run the reconcile procedure scoped to new_video rows with status pending
-or changed, plus new_video rows with status failed whose vimeo_video_id is
-filled (placement-recovery candidates - the upload already happened and
-only placement or polling remains), applying any --filter.
+1. Run the reconcile procedure scoped to new_video rows with status pending,
+plus new_video rows with status failed whose vimeo_video_id is filled
+(placement-recovery candidates - the upload already happened and only
+placement or polling remains), applying any --filter. A new_video row can
+only be uploaded once, so changed rows are NOT selected here. A changed
+new_video row means the Drive file was updated after the upload already
+happened - surface it as blocked in the dry-run plan with reason "content
+changed after upload - use /vimeo:replace-source", and never upload it or
+mark it synced.
 
 2. Preflight the token. Call vimeo_whoami. On an auth_scope error, stop and
 send the user to /vimeo:setup. Do not attempt any rows.
@@ -40,7 +45,11 @@ folder id or "library root". Require explicit approval before any upload.
 IMMEDIATELY write the returned videoId into the row's vimeo_video_id via the
 Scribe plugin's Sheets tools, before polling, before the folder move. This
 write is the recovery anchor that makes re-runs safe, because the upload
-tool is deliberately not auto-retried.
+tool is deliberately not auto-retried. If that Sheets write-back fails after
+a successful upload, STOP the entire run immediately and process no further
+rows - print the returned videoId and uri in the response so the operator can
+paste them into the manifest by hand. An unrecorded id is the one state that
+can produce a duplicate upload.
 
 7. If vimeo_folder_id is set, call vimeo_move_to_folder. If the move fails
 after a successful upload, the row is failed with reason "uploaded ok,
@@ -49,12 +58,30 @@ placement-recovery candidate, and the partial-state check in step 3
 finishes the move without re-uploading.
 
 8. Poll vimeo_get_upload_status until ready or failed, backing off between
-polls. On ready, set status synced, content_hash, last_synced_at, and the
-video uri in notes. On failed, set status failed with the uploadStatus and
-transcodeStatus strings as the reason.
+polls. On ready for a row that went through the pending path (step 4 computed
+a fresh hash), set status synced, content_hash, last_synced_at, and the video
+uri in notes. On ready for a placement-recovery row (step 3 verified an
+existing vimeo_video_id), set status synced, last_synced_at, and the video uri
+in notes, but leave content_hash and the row's hash semantics untouched - only
+a pending-path upload computes and writes a hash. On failed, set status
+failed with the uploadStatus and transcodeStatus strings as the reason.
 
 9. Emit the run summary with counts - uploaded, moved, skipped-unchanged,
 failed with per-row reasons. Never describe the run as clean if any row
 failed. A new video needing captions or richer metadata gets ordinary
 caption and metadata rows added by the operator or the Descript plugin -
 this skill never invents them.
+
+## Recovering a failed row
+
+A terminal failed row with an EMPTY vimeo_video_id does not mean nothing
+happened on Vimeo. The library creates the video record before the tus
+transfer runs, so a failure partway through the upload can still have left
+an incomplete video sitting in the library, orphaned because no id was ever
+returned to write back.
+
+Before resetting such a row, check the Vimeo library for a video matching
+the intended title (drive_file_name minus extension). If one is present,
+delete it by hand in the Vimeo UI - the plugin has no delete tool on
+purpose. Only then reset the row's status to pending for a clean re-run.
+Resetting without checking first risks a duplicate video in the library.

@@ -1,0 +1,43 @@
+# Review Residuals - 2026-08-27
+
+These findings were accepted to ride to a follow-up rather than block the 0.2.0 final review.
+
+- Digits-only validation guard for the folderId and videoId path segments in
+  servers/vimeo-mcp/lib/vimeo-client.js moveVideoToFolder (used by
+  vimeo_move_to_folder) - both are interpolated straight into the request
+  path with no shape check. The same gap is inherited by the unconstrained
+  filePath argument on uploadVideo and replaceSource in the same file -
+  neither validates that the path is a non-empty, well-formed local path
+  before handing it to the tus/replace client.
+
+- Structured terminal write-back parity for skills/upload-video/SKILL.md
+  (steps 4, 6, 7, 8) to match the single itemized write-back block in
+  skills/sync-captions/SKILL.md step 7 and skills/sync-metadata/SKILL.md
+  step 7 - an explicit notes destination on the failed branch, an explicit
+  statement that the skip-unchanged path in step 4 leaves content_hash and
+  last_synced_at untouched, and the explicit "continue to the next row,
+  never abort the whole run on a single failure" sentence the other two
+  skills state outright.
+
+- Two test gaps in servers/vimeo-mcp/test/tools.test.js - "vimeo_upload_video
+  returns uri and parsed videoId" never asserts that filePath and name
+  actually reach client.uploadVideo; no test proves vimeo_move_to_folder IS
+  retried on a transient failure, the mirror of "vimeo_upload_video does not
+  retry a transient failure" which proves the opposite (zero retries) for
+  uploads.
+
+- The blocked-annotation qualifier in skills/reconcile/SKILL.md's new_video
+  bullet - the "content changed after upload" blocked reason applies only to
+  rows whose vimeo_video_id is already filled (a changed status is
+  unreachable before a new_video row has been uploaded and synced at least
+  once), but the bullet does not say so explicitly. skills/upload-video/SKILL.md
+  never mentions the blocked state at all, even though its own step 1
+  selection runs through the same reconcile procedure and can encounter
+  blocked new_video rows.
+
+- skills/upload-video/SKILL.md step 1's parenthetical gloss on
+  placement-recovery candidates ("the upload already happened and only
+  placement or polling remains") compresses what step 3's partial-state
+  check actually resumes - verification, an optional folder move, polling,
+  and the terminal write-back - into two words; worth tightening so the
+  gloss matches step 3 exactly.

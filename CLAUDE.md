@@ -27,7 +27,8 @@ SessionStart hook installs dependencies into the plugin data dir automatically.
 ## Versioning
 
 MAJOR breaking skill or tool changes, MINOR new skills or tools, PATCH fixes.
-Update version in .claude-plugin/plugin.json before tagging.
+Version bumps follow dev-docs/release-checklist.md - four version copies plus
+the lockfile move together.
 
 ## Scope
 

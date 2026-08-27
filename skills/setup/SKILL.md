@@ -16,14 +16,18 @@ the token authenticates. Be honest about the limit of this check - a
 non-mutating call confirms the token works but does not enumerate granted
 scopes, so it cannot prove the write scopes are present. Tell the user the
 token must have all of these scopes - public, private, edit, upload,
-video_files - and ask them to confirm that in their Vimeo app settings. State
-plainly that if a write scope (edit, upload, video_files) is missing it will
-surface as an auth_scope error on the first sync, not now. If vimeo_whoami
-itself returns an auth_scope error, the token is missing or invalid - tell the
-user to generate a personal access token at the Vimeo developer apps page with
-those five scopes, set it in the plugin config field Vimeo Access Token, then
-re-run /vimeo:setup (the token is read when the MCP server starts, so a config
-change needs the plugin reloaded or the session restarted before re-running).
+video_files, interact - and ask them to confirm that in their Vimeo app
+settings. State plainly that if a write scope (edit, upload, video_files,
+interact) is missing it will surface as an auth_scope error on the first
+sync, not now. Interact specifically gates folder placement on new-video
+upload - a token missing interact still passes preflight and the upload
+itself, then surfaces the auth_scope error on the folder-move step, not
+before. If vimeo_whoami itself returns an auth_scope error, the token is
+missing or invalid - tell the user to generate a personal access token at the
+Vimeo developer apps page with those six scopes, set it in the plugin config
+field Vimeo Access Token, then re-run /vimeo:setup (the token is read when the
+MCP server starts, so a config change needs the plugin reloaded or the session
+restarted before re-running).
 
 2. Resolve the manifest Sheet. If the plugin config field Manifest Google
 Sheet ID is set, use it as the manifest and confirm it is readable using the

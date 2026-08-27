@@ -18,7 +18,7 @@ export class VimeoClient {
     return new Promise((resolve, reject) => {
       this._client.request(options, (err, body, statusCode, headers) => {
         if (err) {
-          const e = new Error(typeof err === 'string' ? err : (err.message || 'request failed'))
+          const e = new Error(typeof err === 'string' ? err : ((err && err.message) || 'request failed'))
           e.statusCode = statusCode || (err && err.statusCode) || null
           return reject(e)
         }
@@ -102,7 +102,7 @@ export class VimeoClient {
         {},
         (uri) => resolve(uri),
         () => {},
-        (err) => reject(new Error(typeof err === 'string' ? err : (err.message || 'replace failed')))
+        (err) => reject(new Error(typeof err === 'string' ? err : ((err && err.message) || 'replace failed')))
       )
     })
   }
@@ -117,7 +117,7 @@ export class VimeoClient {
         params,
         (uri) => resolve(uri),
         () => {},
-        (err) => reject(new Error(typeof err === 'string' ? err : (err.message || 'upload failed')))
+        (err) => reject(new Error(typeof err === 'string' ? err : ((err && err.message) || 'upload failed')))
       )
     })
   }

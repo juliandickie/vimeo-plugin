@@ -1,6 +1,6 @@
 ---
 name: vimeo-api
-description: Background knowledge for using the Vimeo MCP tools - whoami, get video, list and upsert and delete text tracks, update metadata, replace source, get upload status. Activates whenever a Vimeo write or read is being planned or executed.
+description: Background knowledge for using the Vimeo MCP tools - whoami, get video, list versions, list and upsert and delete text tracks, update metadata, replace source, upload video, move to folder, get upload status. Activates whenever a Vimeo write or read is being planned or executed.
 user-invocable: false
 ---
 
@@ -13,7 +13,7 @@ upload_interrupted, invalid_input, unknown.
 
 - vimeo_whoami - no args. Confirms the token works. Run before any write. An
 auth_scope error means the token is missing a required scope (public private
-edit upload video_files). Send the user to /vimeo:setup.
+edit upload video_files interact). Send the user to /vimeo:setup.
 
 - vimeo_get_video - args videoId. Returns uri, name, description, upload.status, transcode.status. Note the uri here is the video's own uri, not a version pointer - it is not a recovery anchor for source replace.
 

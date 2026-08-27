@@ -11,7 +11,7 @@
     "vimeo_access_token": {
       "type": "string",
       "title": "Vimeo Access Token",
-      "description": "Personal access token from your Vimeo developer app with scopes public private edit upload video_files",
+      "description": "Personal access token from your Vimeo developer app with scopes public private edit upload video_files interact",
       "sensitive": true,
       "required": true
     },

@@ -22,4 +22,7 @@ servers/vimeo-mcp/index.js.
    or by reading ~/.claude/plugins/cache - the installed cache staying on an
    old version is a known recurring gotcha.
 7. Manual smoke per docs test strategy - one disposable-video run, eyes on the
-   Vimeo library UI, never an exit code.
+   Vimeo library UI, never an exit code. The token used for this smoke must be
+   generated fresh from the documented scope list (all six, including
+   interact), never an all-scopes PAT, or the scope coverage proves nothing
+   for new installs.
