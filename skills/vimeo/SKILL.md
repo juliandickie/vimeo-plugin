@@ -1,6 +1,6 @@
 ---
 name: vimeo
-description: Proactively activate when the user works with Vimeo videos in the context of the iDD library - (1) syncing captions or subtitles, (2) updating Vimeo title or description, (3) replacing a Vimeo source file, (4) uploading brand new videos, (5) reconciling a Drive to Vimeo manifest. Routes to the right /vimeo workflow and enforces safety.
+description: Proactively activate when the user works with Vimeo videos in the context of the iDD library - (1) syncing captions or subtitles, (2) updating Vimeo title or description, (3) replacing a Vimeo source file, (4) uploading brand new videos with folder placement, (5) reconciling a Drive to Vimeo manifest. Routes to the right /vimeo workflow and enforces safety.
 ---
 
 # Vimeo - Router and Safety

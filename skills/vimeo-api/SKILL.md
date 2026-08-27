@@ -51,9 +51,9 @@ into a Vimeo folder (project) via PUT /me/projects/{folderId}/videos/{videoId}.
 Idempotent, safe to retry.
 
 - vimeo_get_upload_status - args videoId. Returns ready and failed booleans
-plus the raw uploadStatus and transcodeStatus strings. Poll after replace
-until ready true or failed true. On failed, report the uploadStatus and
-transcodeStatus strings as the reason.
+plus the raw uploadStatus and transcodeStatus strings. Poll after a replace
+or a new-video upload until ready true or failed true. On failed, report
+the uploadStatus and transcodeStatus strings as the reason.
 
 ## Caption type rule
 

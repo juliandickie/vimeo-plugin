@@ -59,9 +59,9 @@ contains the substring.
    for the row is still in progress.
 
 4. Present a per-row table - row_id, asset_type, vimeo_video_id, language,
-planned action (create, replace, update, replace-source, skip-unchanged,
-blocked), and any detected problem (video not found, auth_scope, prior upload
-in progress, etc).
+planned action (create, replace, update, replace-source, upload, finish
+placement, skip-unchanged, blocked), and any detected problem (video not
+found, auth_scope, prior upload in progress, etc).
 
 5. End with totals. Make clear this was read-only and that nothing changed.
 

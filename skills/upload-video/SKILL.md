@@ -14,7 +14,9 @@ the replace-source double gate.
 ## Steps
 
 1. Run the reconcile procedure scoped to new_video rows with status pending
-or changed, applying any --filter.
+or changed, plus new_video rows with status failed whose vimeo_video_id is
+filled (placement-recovery candidates - the upload already happened and
+only placement or polling remains), applying any --filter.
 
 2. Preflight the token. Call vimeo_whoami. On an auth_scope error, stop and
 send the user to /vimeo:setup. Do not attempt any rows.
@@ -42,8 +44,9 @@ tool is deliberately not auto-retried.
 
 7. If vimeo_folder_id is set, call vimeo_move_to_folder. If the move fails
 after a successful upload, the row is failed with reason "uploaded ok,
-folder move failed" - the re-run path in step 3 finishes the move without
-re-uploading.
+folder move failed" - step 1 selects the row again on the next run as a
+placement-recovery candidate, and the partial-state check in step 3
+finishes the move without re-uploading.
 
 8. Poll vimeo_get_upload_status until ready or failed, backing off between
 polls. On ready, set status synced, content_hash, last_synced_at, and the
