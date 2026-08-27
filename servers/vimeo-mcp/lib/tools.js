@@ -30,7 +30,7 @@ async function withRetry (fn, retries, backoffMs) {
 function videoIdFromUri (uri) {
   const m = typeof uri === 'string' ? uri.match(/^\/videos\/(\d+)/) : null
   if (!m) {
-    throw Object.assign(new Error(`unexpected video uri ${uri}`), { statusCode: 500 })
+    throw Object.assign(new Error(`unexpected video uri ${uri}`), { statusCode: 400 })
   }
   return m[1]
 }

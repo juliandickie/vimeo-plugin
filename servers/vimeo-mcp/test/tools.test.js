@@ -153,6 +153,7 @@ test('vimeo_upload_video fails typed on an unexpected uri shape', async () => {
   const tools = makeTools(stubClient({ uploadVideo: async () => 'not-a-uri' }))
   const r = await tools.vimeo_upload_video({ filePath: '/tmp/new.mp4', name: 'X' })
   assert.equal(r.ok, false)
+  assert.equal(r.error.code, 'invalid_input')
 })
 
 test('vimeo_move_to_folder passes ids in order and reports the status', async () => {
@@ -170,4 +171,5 @@ test('vimeo_move_to_folder fails on a non-204 status', async () => {
   const tools = makeTools(stubClient({ moveVideoToFolder: async () => 403 }))
   const r = await tools.vimeo_move_to_folder({ videoId: '987654', folderId: '555' })
   assert.equal(r.ok, false)
+  assert.equal(r.error.code, 'auth_scope')
 })
