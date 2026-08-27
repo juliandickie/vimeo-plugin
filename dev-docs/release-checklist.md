@@ -23,6 +23,8 @@ servers/vimeo-mcp/index.js.
    old version is a known recurring gotcha.
 7. Manual smoke per docs test strategy - one disposable-video run, eyes on the
    Vimeo library UI, never an exit code. The token used for this smoke must be
-   generated fresh from the documented scope list (all six, including
-   interact), never an all-scopes PAT, or the scope coverage proves nothing
-   for new installs.
+   generated fresh from the documented scope list (all five), never an
+   all-scopes PAT, or the scope coverage proves nothing for new installs. The
+   smoke MUST exercise a folder move - that is the empirical tiebreaker that
+   confirms the edit scope suffices against the stale vendored-spec interact
+   claim.

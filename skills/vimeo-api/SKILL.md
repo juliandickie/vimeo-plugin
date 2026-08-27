@@ -13,7 +13,7 @@ upload_interrupted, invalid_input, unknown.
 
 - vimeo_whoami - no args. Confirms the token works. Run before any write. An
 auth_scope error means the token is missing a required scope (public private
-edit upload video_files interact). Send the user to /vimeo:setup.
+edit upload video_files). Send the user to /vimeo:setup.
 
 - vimeo_get_video - args videoId. Returns uri, name, description, upload.status, transcode.status. Note the uri here is the video's own uri, not a version pointer - it is not a recovery anchor for source replace.
 
@@ -48,7 +48,10 @@ through the partial-state check instead of calling this tool twice.
 
 - vimeo_move_to_folder - args videoId, folderId. Places an existing video
 into a Vimeo folder (project) via PUT /me/projects/{folderId}/videos/{videoId}.
-Idempotent, safe to retry.
+Idempotent, safe to retry. Requires the edit scope per the live API
+reference (the bundled 2023 spec file wrongly says interact; if a
+correctly scoped token still gets auth_scope here, add interact and
+retry).
 
 - vimeo_get_upload_status - args videoId. Returns ready and failed booleans
 plus the raw uploadStatus and transcodeStatus strings. Poll after a replace
