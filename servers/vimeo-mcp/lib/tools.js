@@ -27,6 +27,14 @@ async function withRetry (fn, retries, backoffMs) {
   }
 }
 
+function videoIdFromUri (uri) {
+  const m = typeof uri === 'string' ? uri.match(/^\/videos\/(\d+)/) : null
+  if (!m) {
+    throw Object.assign(new Error(`unexpected video uri ${uri}`), { statusCode: 500 })
+  }
+  return m[1]
+}
+
 export function makeTools (client, opts = {}) {
   const retries = opts.retries ?? 3
   const backoffMs = opts.backoffMs ?? 500
@@ -37,13 +45,15 @@ export function makeTools (client, opts = {}) {
     return { ok: false, error: classified }
   }
 
-  async function run (fn) {
+  async function runWith (fn, r) {
     try {
-      return ok(await withRetry(fn, retries, backoffMs))
+      return ok(await withRetry(fn, r, backoffMs))
     } catch (err) {
       return fail(err)
     }
   }
+
+  function run (fn) { return runWith(fn, retries) }
 
   return {
     vimeo_whoami: () => run(() => client.whoami()),
@@ -87,6 +97,21 @@ export function makeTools (client, opts = {}) {
 
     vimeo_replace_source: ({ videoUri, filePath }) =>
       run(() => client.replaceSource(filePath, videoUri)),
+
+    vimeo_upload_video: ({ filePath, name, description }) =>
+      runWith(async () => {
+        const uri = await client.uploadVideo(filePath, { name, description })
+        return { uri, videoId: videoIdFromUri(uri) }
+      }, 0),
+
+    vimeo_move_to_folder: ({ videoId, folderId }) =>
+      run(async () => {
+        const code = await client.moveVideoToFolder(folderId, videoId)
+        if (code !== 204) {
+          throw Object.assign(new Error(`folder move returned HTTP ${code}`), { statusCode: code })
+        }
+        return { moved: true, httpStatus: code }
+      }),
 
     vimeo_get_upload_status: ({ videoId }) =>
       run(async () => interpretUploadStatus(await client.getUploadStatus(videoId)))

@@ -12,7 +12,9 @@ function stubClient (overrides = {}) {
     deleteTextTrack: async () => 204,
     updateMetadata: async (id, m) => ({ uri: `/videos/${id}`, name: m.name }),
     replaceSource: async () => '/videos/1',
-    getUploadStatus: async () => ({ upload: { status: 'complete' }, transcode: { status: 'complete' } })
+    getUploadStatus: async () => ({ upload: { status: 'complete' }, transcode: { status: 'complete' } }),
+    uploadVideo: async () => '/videos/987654',
+    moveVideoToFolder: async () => 204
   }, overrides)
 }
 
@@ -127,4 +129,45 @@ test('vimeo_upsert_texttrack succeeds and reports httpStatus 200 when uploadText
   })
   assert.equal(r.ok, true)
   assert.equal(r.data.httpStatus, 200)
+})
+
+test('vimeo_upload_video returns uri and parsed videoId', async () => {
+  const tools = makeTools(stubClient())
+  const r = await tools.vimeo_upload_video({ filePath: '/tmp/new.mp4', name: 'Course Intro' })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.data, { uri: '/videos/987654', videoId: '987654' })
+})
+
+test('vimeo_upload_video does not retry a transient failure', async () => {
+  let n = 0
+  const tools = makeTools(stubClient({
+    uploadVideo: async () => { n++; const e = new Error('gateway'); e.statusCode = 503; throw e }
+  }), { retries: 3, backoffMs: 0 })
+  const r = await tools.vimeo_upload_video({ filePath: '/tmp/new.mp4', name: 'X' })
+  assert.equal(r.ok, false)
+  assert.equal(r.error.code, 'transient')
+  assert.equal(n, 1)
+})
+
+test('vimeo_upload_video fails typed on an unexpected uri shape', async () => {
+  const tools = makeTools(stubClient({ uploadVideo: async () => 'not-a-uri' }))
+  const r = await tools.vimeo_upload_video({ filePath: '/tmp/new.mp4', name: 'X' })
+  assert.equal(r.ok, false)
+})
+
+test('vimeo_move_to_folder passes ids in order and reports the status', async () => {
+  const seen = []
+  const tools = makeTools(stubClient({
+    moveVideoToFolder: async (folderId, videoId) => { seen.push([folderId, videoId]); return 204 }
+  }))
+  const r = await tools.vimeo_move_to_folder({ videoId: '987654', folderId: '555' })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.data, { moved: true, httpStatus: 204 })
+  assert.deepEqual(seen, [['555', '987654']])
+})
+
+test('vimeo_move_to_folder fails on a non-204 status', async () => {
+  const tools = makeTools(stubClient({ moveVideoToFolder: async () => 403 }))
+  const r = await tools.vimeo_move_to_folder({ videoId: '987654', folderId: '555' })
+  assert.equal(r.ok, false)
 })
