@@ -17,14 +17,16 @@ Google access.
 
 - Replace the actual video file on an existing Vimeo video - /vimeo:replace-source
 
+- Brand new videos that do not exist in Vimeo yet - /vimeo:upload-video
+
 - A read-only check of manifest versus Vimeo - /vimeo:reconcile
 
 - First run, token, or manifest setup - /vimeo:setup
 
-The three content-push workflows (/vimeo:sync-captions, /vimeo:sync-metadata,
-/vimeo:replace-source) and /vimeo:setup are user-invoked only. Never trigger
-them from context. /vimeo:reconcile is read-only and may be run as part of
-planning a push.
+The four content-push workflows (/vimeo:sync-captions, /vimeo:sync-metadata,
+/vimeo:replace-source, /vimeo:upload-video) and /vimeo:setup are user-invoked
+only. Never trigger them from context. /vimeo:reconcile is read-only and may
+be run as part of planning a push.
 
 ## Cross-plugin composition
 

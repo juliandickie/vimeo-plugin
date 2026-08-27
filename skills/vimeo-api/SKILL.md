@@ -39,6 +39,17 @@ path already downloaded via Scribe). Creates a new version and performs a
 resumable upload. Destructive. Only call after the double-confirmation gate
 and after the prior version reference is written to the manifest.
 
+- vimeo_upload_video - args filePath (local path already downloaded via
+Scribe), name, optional description. Creates a brand new video via resumable
+tus and returns uri plus videoId. Deliberately NOT auto-retried - a
+timed-out call may still have created the video, so the workflow writes
+vimeo_video_id back to the manifest immediately on success and re-runs go
+through the partial-state check instead of calling this tool twice.
+
+- vimeo_move_to_folder - args videoId, folderId. Places an existing video
+into a Vimeo folder (project) via PUT /me/projects/{folderId}/videos/{videoId}.
+Idempotent, safe to retry.
+
 - vimeo_get_upload_status - args videoId. Returns ready and failed booleans
 plus the raw uploadStatus and transcodeStatus strings. Poll after replace
 until ready true or failed true. On failed, report the uploadStatus and

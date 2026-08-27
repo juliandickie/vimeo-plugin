@@ -52,6 +52,12 @@ contains the substring.
    If it shows a prior upload or transcode still in progress, mark the row
    blocked rather than replace-source.
 
+   - new_video rows - planned action "upload" when vimeo_video_id is
+   empty, "finish placement" when vimeo_video_id is filled but status is
+   not synced (upload already happened - the plan must never re-upload).
+   Annotate blocked, in the plan only, while a prior upload or transcode
+   for the row is still in progress.
+
 4. Present a per-row table - row_id, asset_type, vimeo_video_id, language,
 planned action (create, replace, update, replace-source, skip-unchanged,
 blocked), and any detected problem (video not found, auth_scope, prior upload

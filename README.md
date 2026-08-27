@@ -34,6 +34,8 @@ manifest Sheet.
 
 - /vimeo:replace-source - replace a source file, double-confirmed
 
+- /vimeo:upload-video - upload brand new videos, optional folder placement
+
 ## Safety
 
 Every push is dry-run-then-approve. Source replace is double-confirmed and
