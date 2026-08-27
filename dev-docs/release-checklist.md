@@ -12,7 +12,7 @@ servers/vimeo-mcp/index.js.
    check developer.vimeo.com/api/changelog, the Developer news article, the
    deprecation register, and `npm view @vimeo/vimeo version`. Write a new dated
    audit note if anything moved.
-3. Bump all three version copies. Update CHANGELOG.md.
+3. Bump all four version copies. Update CHANGELOG.md.
 4. Update README.md and CLAUDE.md if commands or layout changed.
 5. Commit. THEN STOP - push, tag, marketplace listing updates, and cache
    reinstalls each need Julian's explicit go.
