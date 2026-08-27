@@ -12,7 +12,8 @@ Google Sheet with the sibling Descript plugin as the only integration seam.
 Component dirs are at plugin root - skills, servers, hooks, scripts.
 .claude-plugin holds only plugin.json. Use ${CLAUDE_PLUGIN_ROOT} for paths.
 docs is gitignored and local-only by owner request - the design spec and plan
-live there.
+live there. dev-docs is tracked - dated, additive development logs (API audits,
+gap notes) that must survive across machines.
 
 ## Build and Test
 
