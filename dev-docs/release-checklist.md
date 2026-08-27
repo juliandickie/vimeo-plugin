@@ -1,8 +1,10 @@
 # Release Checklist
 
-Run top to bottom for every version bump. The three version copies MUST move
+Run top to bottom for every version bump. The four version copies MUST move
 together - .claude-plugin/plugin.json, .claude-plugin/marketplace.json
-(plugins[0].version), and the Server constructor string in
+(plugins[0].version), servers/vimeo-mcp/package.json (with package-lock.json
+resynced via `npm install --package-lock-only` - the SessionStart hook's npm
+ci fails on a stale lock), and the Server constructor string in
 servers/vimeo-mcp/index.js.
 
 1. npm test from servers/vimeo-mcp - all green, never release red.
