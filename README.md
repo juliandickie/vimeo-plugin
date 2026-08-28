@@ -14,7 +14,8 @@ and authenticated for Google Drive and Sheets, none of the workflows can run.
 - A Vimeo personal access token with scopes public private edit upload
 video_files, supplied one of three ways - the Vimeo Access Token config
 field, a 1Password secret reference (op://...) in the 1Password Secret
-Reference config field (needs the op CLI), or
+Reference config field (needs the op CLI; with multiple 1Password accounts
+also set the 1Password Account config field), or
 ~/.config/vimeo-plugin/config.toml with access_token or op_ref. See
 /vimeo:setup.
 
