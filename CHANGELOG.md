@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1
+
+Token resolution chain. The launcher now resolves the Vimeo token from, in
+order - the direct config token (unchanged default), a 1Password secret
+reference (op://...) read via the op CLI, or
+~/.config/vimeo-plugin/config.toml (access_token or op_ref, chmod 600). A
+configured source that fails is a hard, named error - never a silent
+fallthrough - and the resolved token value is never printed. New optional
+userConfig field vimeo_token_op_ref; the direct token field is no longer
+required. Setup skill documents all three methods, 1Password recommended
+for teams.
+
 ## 0.2.0
 
 Phase 2 - new-video upload. New MCP tools vimeo_upload_video (resumable tus,
