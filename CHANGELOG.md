@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2
+
+New optional userConfig field vimeo_op_account - the 1Password account
+sign-in address, passed to op as --account. Without it, an op CLI signed
+in to more than one account fails every secret-reference read with
+"multiple accounts found" (GUI-launched sessions cannot rely on OP_ACCOUNT
+from the shell). Placeholder-guarded like the other env inputs; argv built
+by the tested opReadArgs helper.
+
 ## 0.2.1
 
 Token resolution chain. The launcher now resolves the Vimeo token from, in

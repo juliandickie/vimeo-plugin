@@ -29,7 +29,7 @@ export function buildServer (config, clientFactory) {
     : new VimeoClient(config)
   const tools = makeTools(client)
   const server = new Server(
-    { name: 'vimeo', version: '0.2.1' },
+    { name: 'vimeo', version: '0.2.2' },
     { capabilities: { tools: {} } }
   )
 

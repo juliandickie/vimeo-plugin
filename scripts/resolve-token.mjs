@@ -46,6 +46,19 @@ export function parseConfigLines (text, skipped) {
   return out
 }
 
+// Builds the op argv for reading a secret reference. When VIMEO_OP_ACCOUNT
+// is set (and is not a literal unexpanded placeholder), the account flag is
+// included - required when the op CLI is signed in to multiple accounts,
+// which otherwise fails every read with "multiple accounts found".
+export function opReadArgs (env, ref) {
+  const account = ((env || {}).VIMEO_OP_ACCOUNT || '').trim()
+  const base = ['read', '--no-newline', '--', ref]
+  if (account && !isPlaceholder(account)) {
+    return ['--account', account, ...base]
+  }
+  return base
+}
+
 async function opToken (execOp, ref) {
   const out = await execOp(ref)
   const token = String(out || '').trim()

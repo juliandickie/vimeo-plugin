@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveToken, parseConfigLines, configPath } from '../../../scripts/resolve-token.mjs'
+import { resolveToken, parseConfigLines, configPath, opReadArgs } from '../../../scripts/resolve-token.mjs'
 
 function ctx (overrides = {}) {
   return Object.assign({
@@ -180,5 +180,21 @@ test('a readConfigFile that throws propagates as a hard failure', async () => {
   await assert.rejects(
     () => resolveToken(ctx({ readConfigFile: () => { throw new Error('config file at /x exists but cannot be read (EACCES)') } })),
     (e) => e.message.includes('EACCES') && !Array.isArray(e.tried)
+  )
+})
+
+test('opReadArgs adds --account when VIMEO_OP_ACCOUNT is set', () => {
+  assert.deepEqual(
+    opReadArgs({ VIMEO_OP_ACCOUNT: 'idd.1password.com' }, 'op://V/I/f'),
+    ['--account', 'idd.1password.com', 'read', '--no-newline', '--', 'op://V/I/f']
+  )
+})
+
+test('opReadArgs omits --account when unset, empty, or a literal placeholder', () => {
+  assert.deepEqual(opReadArgs({}, 'op://V/I/f'), ['read', '--no-newline', '--', 'op://V/I/f'])
+  assert.deepEqual(opReadArgs({ VIMEO_OP_ACCOUNT: '  ' }, 'op://V/I/f'), ['read', '--no-newline', '--', 'op://V/I/f'])
+  assert.deepEqual(
+    opReadArgs({ VIMEO_OP_ACCOUNT: '${user_config.vimeo_op_account}' }, 'op://V/I/f'),
+    ['read', '--no-newline', '--', 'op://V/I/f']
   )
 })

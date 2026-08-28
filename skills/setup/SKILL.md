@@ -68,8 +68,12 @@ log (run claude --debug=mcp to see it, or check /mcp for the failed server
 row). Configure any of the three methods above and start a new session.
 
 If op read fails with "multiple accounts found", the op CLI is signed in
-to more than one 1Password account - set OP_ACCOUNT in your environment or
-make the intended account the CLI default (op account list shows them).
+to more than one 1Password account. Set the 1Password Account config field
+to the account's sign-in address (op account list shows them, for example
+yourteam.1password.com) - the plugin then passes it to op with --account.
+Setting OP_ACCOUNT in the environment works too, but the config field is
+the reliable path since GUI-launched sessions do not inherit shell
+variables.
 
 2. Resolve the manifest Sheet. If the plugin config field Manifest Google
 Sheet ID is set, use it as the manifest and confirm it is readable using the

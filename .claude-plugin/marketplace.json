@@ -9,7 +9,7 @@
     {
       "name": "vimeo",
       "description": "Push Descript exports from Google Drive into the existing Vimeo library. Activates for: (1) syncing multi-language captions to Vimeo videos, (2) updating Vimeo title and description, (3) replacing a Vimeo source file, (4) uploading brand new videos with folder placement, (5) reconciling a Drive-to-Vimeo manifest.",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "author": { "name": "Julian Dickie" },
       "license": "MIT",
       "keywords": ["vimeo", "captions", "subtitles", "descript", "google-drive"],

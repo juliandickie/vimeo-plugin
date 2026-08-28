@@ -15,7 +15,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { env, execPath, exit } from 'node:process';
-import { configPath, parseConfigLines, resolveToken } from './resolve-token.mjs';
+import { configPath, opReadArgs, parseConfigLines, resolveToken } from './resolve-token.mjs';
 
 // Kept well below the MCP host's own server-startup deadline (~30-60s), so a
 // hung op read (locked vault, unanswered approval prompt) surfaces as OUR
@@ -88,7 +88,7 @@ function makeExecOp(env) {
         `1Password CLI (op) not found for secret reference ${ref} - ${hint}, or use another token method`
       ));
     }
-    execFile(op, ['read', '--no-newline', '--', ref], { timeout: OP_TIMEOUT_MS }, (err, stdout, stderr) => {
+    execFile(op, opReadArgs(env, ref), { timeout: OP_TIMEOUT_MS }, (err, stdout, stderr) => {
       if (err) {
         if (err.killed) {
           return reject(new Error(
