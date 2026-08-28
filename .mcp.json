@@ -5,6 +5,7 @@
       "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/run-mcp.mjs"],
       "env": {
         "VIMEO_ACCESS_TOKEN": "${user_config.vimeo_access_token}",
+        "VIMEO_TOKEN_OP_REF": "${user_config.vimeo_token_op_ref}",
         "VIMEO_MCP_DATA": "${CLAUDE_PLUGIN_DATA}"
       }
     }

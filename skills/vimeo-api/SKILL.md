@@ -15,6 +15,12 @@ upload_interrupted, invalid_input, unknown.
 auth_scope error means the token is missing a required scope (public private
 edit upload video_files). Send the user to /vimeo:setup.
 
+The server's token comes from a resolution chain - direct config token,
+then a 1Password secret reference via the op CLI, then
+~/.config/vimeo-plugin/config.toml. A "no Vimeo access token found" launch
+error means none of the three is configured - route the user to
+/vimeo:setup.
+
 - vimeo_get_video - args videoId. Returns uri, name, description, upload.status, transcode.status. Note the uri here is the video's own uri, not a version pointer - it is not a recovery anchor for source replace.
 
 - vimeo_list_versions - args videoId. Read-only. Returns the full array of source versions, each with its own uri (a real restorable pointer like /videos/123/versions/9, distinct from the video uri), filename, created_time, filesize. The API does NOT guarantee sort order - callers must NOT assume the first element is the most recent. Before a source replace, sort all returned entries by created_time descending, build a compact snapshot of every entry as "uri|filename|created_time" (all of them, sorted newest first), and record that complete snapshot as the prior_version_ref recovery anchor. The primary pointer (genuine prior source) is the entry with the maximum created_time, never data[0] or any other array-index assumption.

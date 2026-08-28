@@ -12,7 +12,11 @@ read/write are delegated entirely to it. Without the Scribe plugin installed
 and authenticated for Google Drive and Sheets, none of the workflows can run.
 
 - A Vimeo personal access token with scopes public private edit upload
-video_files, set in the plugin config field Vimeo Access Token.
+video_files, supplied one of three ways - the Vimeo Access Token config
+field, a 1Password secret reference (op://...) in the 1Password Secret
+Reference config field (needs the op CLI), or
+~/.config/vimeo-plugin/config.toml with access_token or op_ref. See
+/vimeo:setup.
 
 - Node.js 18 or later. The MCP server dependencies (including
 @modelcontextprotocol/sdk and the vimeo library) are installed automatically

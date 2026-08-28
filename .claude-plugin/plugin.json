@@ -11,9 +11,14 @@
     "vimeo_access_token": {
       "type": "string",
       "title": "Vimeo Access Token",
-      "description": "Personal access token from your Vimeo developer app with scopes public private edit upload video_files",
+      "description": "Personal access token with scopes public private edit upload video_files. Optional if you configure the 1Password secret reference or the config file instead - see /vimeo:setup.",
       "sensitive": true,
-      "required": true
+      "required": false
+    },
+    "vimeo_token_op_ref": {
+      "type": "string",
+      "title": "1Password Secret Reference",
+      "description": "Optional. A 1Password secret reference like op://VaultName/ItemName/FieldName. When set (and no direct token is configured), the plugin reads the token from 1Password via the op CLI at server start. The reference is a pointer, not a secret."
     },
     "manifest_sheet_id": {
       "type": "string",

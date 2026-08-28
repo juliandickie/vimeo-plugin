@@ -27,10 +27,32 @@ interact even though the live reference says edit, and the live reference
 is the authority this plugin follows. If vimeo_whoami itself returns an
 auth_scope error, the token is missing or invalid - tell the user to
 generate a personal access token at the Vimeo developer apps page with
-those five scopes, set it in the plugin config field Vimeo Access Token,
-then re-run /vimeo:setup (the token is read when the MCP server starts, so
-a config change needs the plugin reloaded or the session restarted before
-re-running).
+those five scopes.
+
+The token can be supplied three ways; the server tries them in this order
+and stops at the first configured one. A configured method that fails is a
+loud error, never a silent fallthrough.
+
+1. Direct token - paste the personal access token into the Vimeo Access
+Token config field (stored in the OS keychain). Simplest for a solo setup.
+
+2. 1Password (recommended for teams) - store the token in a shared vault,
+then put its secret reference (op://VaultName/ItemName/FieldName) in the
+1Password Secret Reference config field. Needs the op CLI (brew install
+1password-cli) signed in to the account. The token never lands on disk and
+rotates centrally in the vault.
+
+3. Config file - create ~/.config/vimeo-plugin/config.toml (or under
+XDG_CONFIG_HOME) containing either access_token = "..." or op_ref =
+"op://..." and chmod 600 it. For machines where neither config field nor
+1Password is available.
+
+If the server reports no token found, it lists exactly which of the three
+it tried - fix the one you intended and restart the session.
+
+If op read fails with "multiple accounts found", the op CLI is signed in
+to more than one 1Password account - set OP_ACCOUNT in your environment or
+make the intended account the CLI default (op account list shows them).
 
 2. Resolve the manifest Sheet. If the plugin config field Manifest Google
 Sheet ID is set, use it as the manifest and confirm it is readable using the
