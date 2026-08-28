@@ -1,9 +1,21 @@
 // Resolves the Vimeo access token for the MCP server launcher.
 // Node built-ins only - this file runs from the plugin root where no
 // dependencies are installed. Side effects (op CLI, config file reads)
-// are injected so the chain is unit-testable.
+// are injected so the chain is unit-testable. The launcher-side factories
+// (findOp, makeExecOp, makeReadConfigFile) live here too, with their own
+// side effects injectable, so run-mcp.mjs stays a thin spawning shell.
+
+import { execFile as realExecFile } from 'node:child_process'
+import { readFileSync as realReadFileSync, statSync as realStatSync } from 'node:fs'
+import { homedir as realHomedir } from 'node:os'
+import { delimiter, join } from 'node:path'
 
 const isPlaceholder = (v) => /^\$\{[^}]*\}$/.test(v)
+
+// Kept well below the MCP host's own server-startup deadline (~30-60s), so a
+// hung op read (locked vault, unanswered approval prompt) surfaces as OUR
+// named error instead of the host's generic connection failure.
+export const OP_TIMEOUT_MS = 25000
 
 export function configPath (env, homedir) {
   const base = (env.XDG_CONFIG_HOME || '').trim() || `${homedir}/.config`
@@ -57,6 +69,112 @@ export function opReadArgs (env, ref) {
     return ['--account', account, ...base]
   }
   return base
+}
+
+function isExecutableFile (p, statSync, isWindows) {
+  try {
+    const st = statSync(p)
+    if (!st.isFile()) return false
+    return isWindows || (st.mode & 0o111) !== 0
+  } catch {
+    return false
+  }
+}
+
+// Locates the 1Password CLI on PATH (plus the common Homebrew locations on
+// macOS and Linux, which GUI-launched hosts often omit from PATH).
+export function findOp (env, deps = {}) {
+  const platform = deps.platform || process.platform
+  const statSync = deps.statSync || realStatSync
+  const isWindows = platform === 'win32'
+  const names = isWindows
+    ? (env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)
+        .map((ext) => 'op' + ext.toLowerCase()).concat(['op'])
+    : ['op']
+  const dirs = (env.PATH || '').split(delimiter).filter(Boolean)
+  const candidates = []
+  for (const d of dirs) {
+    for (const n of names) candidates.push(join(d, n))
+  }
+  if (!isWindows) candidates.push('/opt/homebrew/bin/op', '/usr/local/bin/op')
+  for (const p of candidates) {
+    if (isExecutableFile(p, statSync, isWindows)) return p
+  }
+  return null
+}
+
+// Builds the execOp function the resolver chain uses - validates the ref
+// shape, locates op, and maps timeouts and failures to named errors.
+export function makeExecOp (env, deps = {}) {
+  const execFile = deps.execFile || realExecFile
+  const findOpImpl = deps.findOp || ((e) => findOp(e, deps))
+  const timeoutMs = deps.timeoutMs ?? OP_TIMEOUT_MS
+  const platform = deps.platform || process.platform
+  const isWindows = platform === 'win32'
+  return (ref) => new Promise((resolve, reject) => {
+    if (!/^op:\/\//.test(String(ref))) {
+      return reject(new Error(
+        `invalid 1Password secret reference "${String(ref).slice(0, 100)}" - it must start with op:// (check the configured value)`
+      ))
+    }
+    const op = findOpImpl(env)
+    if (!op) {
+      const hint = isWindows
+        ? 'install the 1Password CLI and make sure op is on PATH'
+        : 'install it (brew install 1password-cli)'
+      return reject(new Error(
+        `1Password CLI (op) not found for secret reference ${ref} - ${hint}, or use another token method`
+      ))
+    }
+    execFile(op, opReadArgs(env, ref), { timeout: timeoutMs }, (err, stdout, stderr) => {
+      if (err) {
+        if (err.killed) {
+          return reject(new Error(
+            `op read timed out after ${timeoutMs / 1000}s for ${ref} - was a 1Password approval prompt waiting? Unlock 1Password, approve, and start a new session.`
+          ))
+        }
+        const detail = String(stderr || '').trim() || String(err.message || '').trim() || 'unknown error'
+        return reject(new Error(`op read failed for ${ref} - ${detail.slice(0, 300)}`))
+      }
+      resolve(stdout)
+    })
+  })
+}
+
+// Builds the readConfigFile function the resolver chain uses - reads and
+// parses ~/.config/vimeo-plugin/config.toml, warns about loose permissions,
+// and reports malformed lines by number through stderrWrite.
+export function makeReadConfigFile (env, deps = {}) {
+  const readFileSync = deps.readFileSync || realReadFileSync
+  const statSync = deps.statSync || realStatSync
+  const homedirFn = deps.homedir || realHomedir
+  const stderrWrite = deps.stderrWrite || ((s) => process.stderr.write(s))
+  const platform = deps.platform || process.platform
+  const isWindows = platform === 'win32'
+  return () => {
+    const p = configPath(env, homedirFn())
+    let text
+    try {
+      text = readFileSync(p, 'utf8')
+    } catch (e) {
+      if (e.code === 'ENOENT') return null
+      throw new Error(`config file at ${p} exists but cannot be read (${e.code}) - fix its permissions or remove it`)
+    }
+    if (!isWindows) {
+      try {
+        const mode = statSync(p).mode & 0o777
+        if (mode & 0o077) {
+          stderrWrite(`vimeo-mcp launcher: ${p} is accessible by group or others - run chmod 600 on it.\n`)
+        }
+      } catch {}
+    }
+    const skipped = []
+    const parsed = parseConfigLines(text, skipped)
+    for (const n of skipped) {
+      stderrWrite(`vimeo-mcp launcher: ${p} line ${n} ignored (malformed value - check its quoting).\n`)
+    }
+    return parsed
+  }
 }
 
 async function opToken (execOp, ref) {

@@ -8,6 +8,14 @@ Accepted to ride at the 0.2.1 final review; each is deliberate, not forgotten.
   token - is asserted by no test. Follow-up shape suggested by review - move
   findOp and makeReadConfigFile into resolve-token.mjs and inject spawn so
   the child env can be asserted.
+  RESOLVED 2026-08-28 by the residuals follow-up (branch
+  residuals-2026-08-28) - exactly the review's shape. findOp, makeExecOp,
+  and makeReadConfigFile moved to resolve-token.mjs with injectable side
+  effects; run-mcp.mjs exports an injectable main(); test/launcher.test.js
+  (16 tests) asserts the child env token line, the token-never-in-argv
+  contract, the no-op-read-before-server-check ordering, exit-code
+  propagation, and the factory error shapes. Live handshake re-verified
+  after the refactor (initialize plus tools/list, token via op).
 
 - npm audit reports 5 transitive vulnerabilities in the server dependency
   tree (hono, @hono/node-server, ip-address via express-rate-limit,

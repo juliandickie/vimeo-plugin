@@ -19,6 +19,9 @@
    Vimeo Enterprise, native subtitle translation could supplement the
    Descript pipeline. Requires the ai scope. Check the plan tier first;
    otherwise leave parked.
+   Tier checked 2026-08-28 - GET /me with the production token reports
+   account "live_premium", not enterprise. Stays parked; only revisit if
+   the account is ever upgraded.
 
 Each yes answer becomes its own brainstorm-then-spec-then-plan cycle per the
 superpowers flow. Nothing here is committed to by existing code.

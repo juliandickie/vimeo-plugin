@@ -56,8 +56,10 @@ contains the substring.
    - new_video rows - planned action "upload" when vimeo_video_id is
    empty, "finish placement" when vimeo_video_id is filled but status is
    not synced (upload already happened - the plan must never re-upload). A
-   new_video row can only be uploaded once, so a changed new_video row plans
-   as blocked with reason "content changed after upload - use
+   new_video row can only be uploaded once, so a changed new_video row -
+   reachable only after the row has been uploaded and synced at least once,
+   meaning its vimeo_video_id is already filled - plans as blocked with
+   reason "content changed after upload - use
    /vimeo:replace-source", never as upload or finish placement. Annotate
    blocked, in the plan only, while a prior upload or transcode for the row
    is still in progress.

@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeTools } from '../lib/tools.js'
+import { VimeoClient } from '../lib/vimeo-client.js'
 
 function stubClient (overrides = {}) {
   return Object.assign({
@@ -138,6 +139,16 @@ test('vimeo_upload_video returns uri and parsed videoId', async () => {
   assert.deepEqual(r.data, { uri: '/videos/987654', videoId: '987654' })
 })
 
+test('vimeo_upload_video passes filePath, name, and description through to the client', async () => {
+  const seen = []
+  const tools = makeTools(stubClient({
+    uploadVideo: async (filePath, params) => { seen.push([filePath, params]); return '/videos/987654' }
+  }))
+  const r = await tools.vimeo_upload_video({ filePath: '/tmp/new.mp4', name: 'Course Intro', description: 'Module 1' })
+  assert.equal(r.ok, true)
+  assert.deepEqual(seen, [['/tmp/new.mp4', { name: 'Course Intro', description: 'Module 1' }]])
+})
+
 test('vimeo_upload_video does not retry a transient failure', async () => {
   let n = 0
   const tools = makeTools(stubClient({
@@ -172,4 +183,36 @@ test('vimeo_move_to_folder fails on a non-204 status', async () => {
   const r = await tools.vimeo_move_to_folder({ videoId: '987654', folderId: '555' })
   assert.equal(r.ok, false)
   assert.equal(r.error.code, 'auth_scope')
+})
+
+// Integration through the REAL VimeoClient (not a stub) - a client-layer
+// guard throw must surface as a typed invalid_input result, not an
+// unhandled rejection, and must never reach the wire.
+test('a real-client guard rejection surfaces as invalid_input through the tools layer', async () => {
+  const seen = []
+  const client = new VimeoClient({ accessToken: 't' }, () => ({
+    request: (o, cb) => { seen.push(o); cb(null, {}, 204, {}) }
+  }))
+  const tools = makeTools(client, { retries: 3, backoffMs: 0 })
+  const r = await tools.vimeo_move_to_folder({ videoId: '987654', folderId: '../evil' })
+  assert.equal(r.ok, false)
+  assert.equal(r.error.code, 'invalid_input')
+  assert.deepEqual(seen, [])
+})
+
+// The mirror of "vimeo_upload_video does not retry a transient failure" -
+// the folder move is idempotent, so it IS retried.
+test('vimeo_move_to_folder retries a transient failure and succeeds', async () => {
+  let n = 0
+  const tools = makeTools(stubClient({
+    moveVideoToFolder: async () => {
+      n++
+      if (n === 1) { const e = new Error('gateway'); e.statusCode = 503; throw e }
+      return 204
+    }
+  }), { retries: 2, backoffMs: 0 })
+  const r = await tools.vimeo_move_to_folder({ videoId: '987654', folderId: '555' })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.data, { moved: true, httpStatus: 204 })
+  assert.equal(n, 2)
 })

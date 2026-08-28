@@ -183,3 +183,115 @@ test('moveVideoToFolder PUTs the projects path and returns the status code', asy
   assert.equal(seen[0].method, 'PUT')
   assert.equal(seen[0].path, '/me/projects/555/videos/987654')
 })
+
+test('moveVideoToFolder rejects non-digits ids with statusCode 400 before any request', async () => {
+  const seen = []
+  const fake = {
+    request: (o, cb) => { seen.push(o); cb(null, {}, 204, {}) }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  for (const [folderId, videoId] of [
+    ['../me', '987654'],
+    ['555', '987654?x=1'],
+    ['', '987654'],
+    ['555', ''],
+    [undefined, '987654'],
+    ['555/videos/1', '987654']
+  ]) {
+    await assert.rejects(
+      () => c.moveVideoToFolder(folderId, videoId),
+      (e) => e.statusCode === 400 && /must be a digits-only id/.test(e.message)
+    )
+  }
+  assert.deepEqual(seen, [])
+})
+
+test('every id-consuming method rejects a non-digits videoId with statusCode 400 before any request', async () => {
+  const seen = []
+  const fake = {
+    request: (o, cb) => { seen.push(o); cb(null, {}, 200, {}) }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  const badId = '123?fields=privacy'
+  const attempts = [
+    () => c.getVideo(badId),
+    () => c.listVersions(badId),
+    () => c.listTextTracks(badId),
+    () => c.createTextTrack(badId, { type: 'captions', language: 'es' }),
+    () => c.updateMetadata(badId, { name: 'X' }),
+    () => c.getUploadStatus(badId)
+  ]
+  for (const attempt of attempts) {
+    await assert.rejects(
+      attempt,
+      (e) => e.statusCode === 400 && /videoId must be a digits-only id/.test(e.message)
+    )
+  }
+  assert.deepEqual(seen, [])
+})
+
+test('deleteTextTrack rejects a trackUri outside /videos/{id}/texttracks/{id} with statusCode 400', async () => {
+  const seen = []
+  const fake = {
+    request: (o, cb) => { seen.push(o); cb(null, '', 204, {}) }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  for (const bad of ['/me', '/videos/123', '/videos/123/texttracks/456?x=1', 'videos/123/texttracks/456', '', undefined]) {
+    await assert.rejects(
+      () => c.deleteTextTrack(bad),
+      (e) => e.statusCode === 400 && /trackUri has an unexpected shape/.test(e.message)
+    )
+  }
+  assert.deepEqual(seen, [])
+  const code = await c.deleteTextTrack('/videos/123/texttracks/456')
+  assert.equal(code, 204)
+  assert.equal(seen[0].path, '/videos/123/texttracks/456')
+})
+
+test('replaceSource rejects a videoUri outside /videos/{id} with statusCode 400', async () => {
+  const calls = []
+  const fake = {
+    request: (o, cb) => cb(null, {}, 200, {}),
+    replace: (file, videoUri, params, complete) => { calls.push(videoUri); complete(videoUri) }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  for (const bad of ['/me/videos/123', '/videos/123/versions/9', 'videos/123', '123', '']) {
+    assert.throws(
+      () => c.replaceSource('/tmp/v.mp4', bad),
+      (e) => e.statusCode === 400 && /videoUri has an unexpected shape/.test(e.message)
+    )
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('uploadVideo rejects an empty or non-string filePath with statusCode 400 before touching the tus client', async () => {
+  const calls = []
+  const fake = {
+    request: (o, cb) => cb(null, {}, 200, {}),
+    upload: (file, params, complete) => { calls.push(file); complete('/videos/1') }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  for (const bad of ['', '   ', undefined, null, 42, '/tmp/a\0b.mp4']) {
+    assert.throws(
+      () => c.uploadVideo(bad, { name: 'X' }),
+      (e) => e.statusCode === 400 && /filePath must be a non-empty local file path/.test(e.message)
+    )
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('replaceSource rejects an empty or non-string filePath with statusCode 400 before touching the replace client', async () => {
+  const calls = []
+  const fake = {
+    request: (o, cb) => cb(null, {}, 200, {}),
+    replace: (file, videoUri, params, complete) => { calls.push(file); complete(videoUri) }
+  }
+  const c = new VimeoClient({ accessToken: 't' }, () => fake)
+  for (const bad of ['', '   ', undefined, null, 42, '/tmp/a\0b.mp4']) {
+    assert.throws(
+      () => c.replaceSource(bad, '/videos/123'),
+      (e) => e.statusCode === 400 && /filePath must be a non-empty local file path/.test(e.message)
+    )
+  }
+  assert.deepEqual(calls, [])
+})

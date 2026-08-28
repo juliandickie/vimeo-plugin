@@ -2,6 +2,37 @@ import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 
+// Path-segment and file-path shape guards. Ids are interpolated straight
+// into request paths, so anything that is not digits-only must be rejected
+// before it can restructure the URL. statusCode 400 classifies as
+// invalid_input in the tools layer - no retries.
+function assertDigitsOnlyId (value, label) {
+  if ((typeof value !== 'string' && typeof value !== 'number') || !/^\d+$/.test(String(value))) {
+    throw Object.assign(
+      new Error(`${label} must be a digits-only id, got ${JSON.stringify(String(value).slice(0, 100))}`),
+      { statusCode: 400 }
+    )
+  }
+}
+
+function assertLocalFilePath (value) {
+  if (typeof value !== 'string' || value.trim() === '' || value.includes('\0')) {
+    throw Object.assign(
+      new Error('filePath must be a non-empty local file path'),
+      { statusCode: 400 }
+    )
+  }
+}
+
+function assertUriShape (value, label, pattern) {
+  if (typeof value !== 'string' || !pattern.test(value)) {
+    throw Object.assign(
+      new Error(`${label} has an unexpected shape, got ${JSON.stringify(String(value).slice(0, 100))}`),
+      { statusCode: 400 }
+    )
+  }
+}
+
 export function createDefaultClient (config) {
   const pkg = require('@vimeo/vimeo')
   const Vimeo = pkg.Vimeo
@@ -33,6 +64,7 @@ export class VimeoClient {
   }
 
   async getVideo (videoId) {
+    assertDigitsOnlyId(videoId, 'videoId')
     const res = await this._request({
       path: `/videos/${videoId}?fields=uri,name,description,upload.status,transcode.status`,
       method: 'GET'
@@ -41,6 +73,7 @@ export class VimeoClient {
   }
 
   async listVersions (videoId) {
+    assertDigitsOnlyId(videoId, 'videoId')
     const res = await this._request({
       path: `/videos/${videoId}/versions?fields=uri,filename,created_time,filesize`,
       method: 'GET'
@@ -49,11 +82,13 @@ export class VimeoClient {
   }
 
   async listTextTracks (videoId) {
+    assertDigitsOnlyId(videoId, 'videoId')
     const res = await this._request({ path: `/videos/${videoId}/texttracks`, method: 'GET' })
     return (res.body && res.body.data) || []
   }
 
   async createTextTrack (videoId, { type, language, name }) {
+    assertDigitsOnlyId(videoId, 'videoId')
     const res = await this._request({
       path: `/videos/${videoId}/texttracks`,
       method: 'POST',
@@ -82,11 +117,13 @@ export class VimeoClient {
   }
 
   async deleteTextTrack (trackUri) {
+    assertUriShape(trackUri, 'trackUri', /^\/videos\/\d+\/texttracks\/\d+$/)
     const res = await this._request({ path: trackUri, method: 'DELETE' })
     return res.statusCode
   }
 
   async updateMetadata (videoId, { name, description }) {
+    assertDigitsOnlyId(videoId, 'videoId')
     const query = {}
     if (name !== undefined) query.name = name
     if (description !== undefined) query.description = description
@@ -95,6 +132,8 @@ export class VimeoClient {
   }
 
   replaceSource (filePath, videoUri) {
+    assertLocalFilePath(filePath)
+    assertUriShape(videoUri, 'videoUri', /^\/videos\/\d+$/)
     return new Promise((resolve, reject) => {
       this._client.replace(
         filePath,
@@ -108,6 +147,7 @@ export class VimeoClient {
   }
 
   uploadVideo (filePath, { name, description } = {}) {
+    assertLocalFilePath(filePath)
     const params = {}
     if (name !== undefined) params.name = name
     if (description !== undefined) params.description = description
@@ -123,6 +163,8 @@ export class VimeoClient {
   }
 
   async moveVideoToFolder (folderId, videoId) {
+    assertDigitsOnlyId(folderId, 'folderId')
+    assertDigitsOnlyId(videoId, 'videoId')
     const res = await this._request({
       path: `/me/projects/${folderId}/videos/${videoId}`,
       method: 'PUT'
@@ -131,6 +173,7 @@ export class VimeoClient {
   }
 
   async getUploadStatus (videoId) {
+    assertDigitsOnlyId(videoId, 'videoId')
     const res = await this._request({
       path: `/videos/${videoId}?fields=upload.status,transcode.status`,
       method: 'GET'
