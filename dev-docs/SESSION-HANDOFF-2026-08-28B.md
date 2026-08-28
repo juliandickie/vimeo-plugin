@@ -21,9 +21,9 @@ State verified 2026-08-28 ~15:10 AEST against git, npm test output, the live
 Vimeo API, the manifest Sheet, and a real stdio handshake - session
 5be62d67-dcfc-455e-890a-3297981c5ec9 (autonomous autopilot session).
 
-- vimeo-plugin - main carries the merged residuals-2026-08-28 work, pushed,
-  branch deleted local and remote. Exact merge commit recorded in git log
-  (verify there, not here). Tags still end at v0.2.2 - NO release this
+- vimeo-plugin - main at 4f946de (fast-forward from residuals-2026-08-28),
+  pushed (ls-remote verified - origin holds only main, at 4f946de), branch
+  deleted local and remote. Tags still end at v0.2.2 - NO release this
   session, deliberately.
 - Suite 98/98 (was 72). New coverage - client id/uri/path guards,
   launcher.test.js (17 tests incl. the token-in-child-env-never-in-argv
