@@ -53,12 +53,14 @@ test('config file access_token is used when env is empty', async () => {
   assert.deepEqual(r, { token: 'filetok', source: 'config-file' })
 })
 
-test('config file op_ref resolves via execOp', async () => {
+test('config file op_ref resolves via execOp with the ref passed through', async () => {
+  const calls = []
   const r = await resolveToken(ctx({
     readConfigFile: () => ({ op_ref: 'op://Personal/Vimeo/token' }),
-    execOp: async () => 'cfgoptok'
+    execOp: async (ref) => { calls.push(ref); return 'cfgoptok' }
   }))
   assert.deepEqual(r, { token: 'cfgoptok', source: 'config-file-op' })
+  assert.deepEqual(calls, ['op://Personal/Vimeo/token'])
 })
 
 test('nothing configured throws with a tried list', async () => {
@@ -108,9 +110,38 @@ test('quoted values keep # and internal spaces, and are trimmed', () => {
   assert.deepEqual(parsed, { op_ref: 'op://iDD/Vimeo API #2/credential', access_token: 'padded' })
 })
 
-test('bare values stop at a comment and are trimmed', () => {
-  const parsed = parseConfigLines('op_ref = op://V/I/f   # note\n')
-  assert.deepEqual(parsed, { op_ref: 'op://V/I/f' })
+test('a bare value containing # is rejected whole and reported, never truncated', () => {
+  const skipped = []
+  assert.deepEqual(parseConfigLines('op_ref = op://iDD/Vimeo API #2/credential\n', skipped), {})
+  assert.deepEqual(skipped, [1])
+  assert.deepEqual(parseConfigLines('op_ref = op://V/I/f   # note\n'), {})
+})
+
+test('duplicate keys - the last valid line wins and an empty quoted value clears', () => {
+  assert.deepEqual(
+    parseConfigLines('access_token = "first"\naccess_token = "second"\n'),
+    { access_token: 'second' }
+  )
+  assert.deepEqual(parseConfigLines('access_token = "first"\naccess_token = ""\n'), {})
+})
+
+test('a malformed later duplicate keeps the earlier value but is reported as skipped', () => {
+  const skipped = []
+  const parsed = parseConfigLines('access_token = "first"\naccess_token = ab"cd\n', skipped)
+  assert.deepEqual(parsed, { access_token: 'first' })
+  assert.deepEqual(skipped, [2])
+})
+
+test('a literal placeholder in config-file values is treated as absent', async () => {
+  await assert.rejects(
+    () => resolveToken(ctx({ readConfigFile: () => ({ access_token: '${user_config.vimeo_access_token}' }) })),
+    (e) => Array.isArray(e.tried)
+  )
+  const r = await resolveToken(ctx({
+    readConfigFile: () => ({ access_token: '${user_config.vimeo_access_token}', op_ref: 'op://V/I/f' }),
+    execOp: async () => 'optok'
+  }))
+  assert.deepEqual(r, { token: 'optok', source: 'config-file-op' })
 })
 
 test('a stray or unterminated quote yields no value, never a spliced one', () => {

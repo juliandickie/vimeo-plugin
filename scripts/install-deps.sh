@@ -18,11 +18,17 @@ cp "$SRC"/lib/*.js "$DEST/lib/"
 # Install deps in DEST only when package.json or package-lock.json changed
 # vs the DEST copies, or when node_modules is missing.
 # npm ci requires the lockfile to be present and in sync with package.json.
-if ! diff -q "$SRC/package.json" "$DEST/package.json" >/dev/null 2>&1 \
+if ! diff -q "$SRC/package.json" "$DEST/.package.json.upstream" >/dev/null 2>&1 \
    || ! diff -q "$SRC/package-lock.json" "$DEST/package-lock.json" >/dev/null 2>&1 \
    || [ ! -d "$DEST/node_modules" ]; then
   cp "$SRC/package.json" "$DEST/package.json"
+  cp "$SRC/package.json" "$DEST/.package.json.upstream"
   cp "$SRC/package-lock.json" "$DEST/package-lock.json"
+  # The data dir carries no test/ dir, and bare `node --test` with zero test
+  # files exits 0 - so neutralize the test script here, or `npm test` run at
+  # the runtime location reports green having executed nothing. The pristine
+  # upstream copy above keeps the change-detection diff honest.
+  node -e 'const fs=require("fs");const f=process.argv[1];const p=JSON.parse(fs.readFileSync(f,"utf8"));p.scripts.test="echo \"no tests here - run npm test from the source repo servers/vimeo-mcp\" && exit 1";fs.writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$DEST/package.json"
   ( cd "$DEST" && npm ci --omit=dev --ignore-scripts --silent ) || {
     rm -f "$DEST/package.json" "$DEST/package-lock.json"
     echo "vimeo-mcp dependency install failed; the Vimeo MCP server will be unavailable this session - re-open the session to retry" >&2

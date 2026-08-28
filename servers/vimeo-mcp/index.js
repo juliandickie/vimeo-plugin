@@ -61,7 +61,12 @@ export async function callTool (tools, name, args) {
 async function main () {
   const token = process.env.VIMEO_ACCESS_TOKEN
   if (!token) {
-    process.stderr.write('VIMEO_ACCESS_TOKEN is not set. Run /vimeo:setup.\n')
+    process.stderr.write(
+      'VIMEO_ACCESS_TOKEN is not set. When run via the plugin, the launcher ' +
+      '(scripts/run-mcp.mjs) resolves the token chain (config field, 1Password ' +
+      'reference, or config file - see /vimeo:setup). Running index.js directly ' +
+      'bypasses that chain, so export VIMEO_ACCESS_TOKEN yourself.\n'
+    )
     process.exit(1)
   }
   const { server } = buildServer({ accessToken: token })

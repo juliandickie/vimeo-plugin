@@ -10,24 +10,38 @@ export function configPath (env, homedir) {
   return `${base}/vimeo-plugin/config.toml`
 }
 
-export function parseConfigLines (text) {
+// Parses the tiny config format. Keys are last-line-wins: a later valid line
+// overrides an earlier one, and an empty quoted value ("") clears the key.
+// A line whose bare (unquoted) value contains #, ", or ' is rejected whole -
+// never truncated or spliced - and its 1-indexed line number is pushed onto
+// the optional `skipped` array so the caller can say which line was ignored.
+export function parseConfigLines (text, skipped) {
   const out = {}
-  for (const raw of String(text).split('\n')) {
+  const lines = String(text).split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]
     const quoted = raw.match(/^\s*(access_token|op_ref)\s*=\s*"([^"]*)"\s*(?:#.*)?$/)
     if (quoted) {
       const value = quoted[2].trim()
       if (value) out[quoted[1]] = value
+      else delete out[quoted[1]]
       continue
     }
     const quotedSingle = raw.match(/^\s*(access_token|op_ref)\s*=\s*'([^']*)'\s*(?:#.*)?$/)
     if (quotedSingle) {
       const value = quotedSingle[2].trim()
       if (value) out[quotedSingle[1]] = value
+      else delete out[quotedSingle[1]]
       continue
     }
-    const line = raw.replace(/#.*$/, '').trim()
-    const bare = line.match(/^(access_token|op_ref)\s*=\s*(.+?)\s*$/)
-    if (bare && bare[2] && !bare[2].includes('"') && !bare[2].includes("'")) out[bare[1]] = bare[2]
+    const bare = raw.trim().match(/^(access_token|op_ref)\s*=\s*(.+?)\s*$/)
+    if (bare) {
+      if (/["'#]/.test(bare[2])) {
+        if (skipped) skipped.push(i + 1)
+        continue
+      }
+      out[bare[1]] = bare[2]
+    }
   }
   return out
 }
@@ -56,12 +70,14 @@ export async function resolveToken (ctx) {
   tried.push('VIMEO_TOKEN_OP_REF env (unset or unexpanded placeholder)')
 
   const cfg = ctx.readConfigFile()
-  const fileToken = cfg ? String(cfg.access_token || '').trim() : ''
-  const fileRef = cfg ? String(cfg.op_ref || '').trim() : ''
-  if (cfg && fileToken) {
+  const rawFileToken = cfg ? String(cfg.access_token || '').trim() : ''
+  const fileToken = isPlaceholder(rawFileToken) ? '' : rawFileToken
+  const rawFileRef = cfg ? String(cfg.op_ref || '').trim() : ''
+  const fileRef = isPlaceholder(rawFileRef) ? '' : rawFileRef
+  if (fileToken) {
     return { token: fileToken, source: 'config-file' }
   }
-  if (cfg && fileRef) {
+  if (fileRef) {
     return { token: await opToken(ctx.execOp, fileRef), source: 'config-file-op' }
   }
   tried.push(cfg

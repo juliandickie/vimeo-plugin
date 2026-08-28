@@ -17,6 +17,12 @@ import { delimiter, join } from 'node:path';
 import { env, execPath, exit } from 'node:process';
 import { configPath, parseConfigLines, resolveToken } from './resolve-token.mjs';
 
+// Kept well below the MCP host's own server-startup deadline (~30-60s), so a
+// hung op read (locked vault, unanswered approval prompt) surfaces as OUR
+// named error instead of the host's generic connection failure.
+const OP_TIMEOUT_MS = 25000;
+const isWindows = process.platform === 'win32';
+
 const dataDir = env.VIMEO_MCP_DATA;
 if (!dataDir) {
   process.stderr.write(
@@ -28,27 +34,67 @@ if (!dataDir) {
 }
 
 const serverPath = join(dataDir, 'vimeo-mcp', 'index.js');
+// Cheap check BEFORE token resolution, which can pop an interactive
+// 1Password approval - never burn a biometric prompt for a missing server.
+if (!existsSync(serverPath)) {
+  process.stderr.write(
+    `vimeo-mcp launcher: server not installed at ${serverPath} yet. ` +
+    'The SessionStart hook installs it - if this session just started, ' +
+    'let the hook finish and start a new session.\n'
+  );
+  exit(1);
+}
+
+function isExecutableFile (p) {
+  try {
+    const st = statSync(p);
+    if (!st.isFile()) return false;
+    return isWindows || (st.mode & 0o111) !== 0;
+  } catch {
+    return false;
+  }
+}
 
 function findOp(env) {
-  const candidates = (env.PATH || '').split(delimiter).filter(Boolean)
-    .map((d) => join(d, 'op'))
-    .concat(['/opt/homebrew/bin/op', '/usr/local/bin/op']);
+  const names = isWindows
+    ? (env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';').filter(Boolean)
+        .map((ext) => 'op' + ext.toLowerCase()).concat(['op'])
+    : ['op'];
+  const dirs = (env.PATH || '').split(delimiter).filter(Boolean);
+  const candidates = [];
+  for (const d of dirs) {
+    for (const n of names) candidates.push(join(d, n));
+  }
+  if (!isWindows) candidates.push('/opt/homebrew/bin/op', '/usr/local/bin/op');
   for (const p of candidates) {
-    try { if (existsSync(p)) return p; } catch {}
+    if (isExecutableFile(p)) return p;
   }
   return null;
 }
 
 function makeExecOp(env) {
   return (ref) => new Promise((resolve, reject) => {
-    const op = findOp(env);
-    if (!op) {
+    if (!/^op:\/\//.test(String(ref))) {
       return reject(new Error(
-        `1Password CLI (op) not found for secret reference ${ref} - install it (brew install 1password-cli) or use another token method`
+        `invalid 1Password secret reference "${String(ref).slice(0, 100)}" - it must start with op:// (check the configured value)`
       ));
     }
-    execFile(op, ['read', '--no-newline', ref], { timeout: 90000 }, (err, stdout, stderr) => {
+    const op = findOp(env);
+    if (!op) {
+      const hint = isWindows
+        ? 'install the 1Password CLI and make sure op is on PATH'
+        : 'install it (brew install 1password-cli)';
+      return reject(new Error(
+        `1Password CLI (op) not found for secret reference ${ref} - ${hint}, or use another token method`
+      ));
+    }
+    execFile(op, ['read', '--no-newline', '--', ref], { timeout: OP_TIMEOUT_MS }, (err, stdout, stderr) => {
       if (err) {
+        if (err.killed) {
+          return reject(new Error(
+            `op read timed out after ${OP_TIMEOUT_MS / 1000}s for ${ref} - was a 1Password approval prompt waiting? Unlock 1Password, approve, and start a new session.`
+          ));
+        }
         const detail = String(stderr || '').trim() || String(err.message || '').trim() || 'unknown error';
         return reject(new Error(`op read failed for ${ref} - ${detail.slice(0, 300)}`));
       }
@@ -67,13 +113,20 @@ function makeReadConfigFile(env) {
       if (e.code === 'ENOENT') return null;
       throw new Error(`config file at ${p} exists but cannot be read (${e.code}) - fix its permissions or remove it`);
     }
-    try {
-      const mode = statSync(p).mode & 0o777;
-      if (mode & 0o077) {
-        process.stderr.write(`vimeo-mcp launcher: ${p} is readable by group or others - run chmod 600 on it.\n`);
-      }
-    } catch {}
-    return parseConfigLines(text);
+    if (!isWindows) {
+      try {
+        const mode = statSync(p).mode & 0o777;
+        if (mode & 0o077) {
+          process.stderr.write(`vimeo-mcp launcher: ${p} is accessible by group or others - run chmod 600 on it.\n`);
+        }
+      } catch {}
+    }
+    const skipped = [];
+    const parsed = parseConfigLines(text, skipped);
+    for (const n of skipped) {
+      process.stderr.write(`vimeo-mcp launcher: ${p} line ${n} ignored (malformed value - check its quoting).\n`);
+    }
+    return parsed;
   };
 }
 

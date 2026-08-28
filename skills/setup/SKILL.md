@@ -42,8 +42,10 @@ shared vault, then put its secret reference
 (op://VaultName/ItemName/FieldName) in the 1Password Secret Reference
 config field. Needs the op CLI (brew install 1password-cli) signed in to
 the account. The token never lands on disk and rotates centrally in the
-vault. op must be signed in before the session starts (the read happens
-at server start and can prompt for biometric approval).
+vault. op must be signed in and 1Password unlocked before the session
+starts - the read happens at server start, can prompt for biometric
+approval, and gives up after 25 seconds, so an unanswered prompt fails
+the launch rather than hanging it.
 
 Method 3 - Config file - create ~/.config/vimeo-plugin/config.toml (or
 under XDG_CONFIG_HOME) containing either access_token = "..." or op_ref =
@@ -58,6 +60,12 @@ existing one, needs the session restarted before it takes effect.
 
 If the server reports no token found, it lists exactly which of the three
 it tried - fix the one you intended and restart the session.
+
+If the vimeo tools are simply ABSENT from a session, the likeliest cause
+is that no token method is configured at all - the server exits before
+registering its tools. The tried-list explanation lands in the MCP debug
+log (run claude --debug=mcp to see it, or check /mcp for the failed server
+row). Configure any of the three methods above and start a new session.
 
 If op read fails with "multiple accounts found", the op CLI is signed in
 to more than one 1Password account - set OP_ACCOUNT in your environment or
