@@ -3,6 +3,8 @@
 // dependencies are installed. Side effects (op CLI, config file reads)
 // are injected so the chain is unit-testable.
 
+const isPlaceholder = (v) => /^\$\{[^}]*\}$/.test(v)
+
 export function configPath (env, homedir) {
   const base = (env.XDG_CONFIG_HOME || '').trim() || `${homedir}/.config`
   return `${base}/vimeo-plugin/config.toml`
@@ -17,9 +19,15 @@ export function parseConfigLines (text) {
       if (value) out[quoted[1]] = value
       continue
     }
+    const quotedSingle = raw.match(/^\s*(access_token|op_ref)\s*=\s*'([^']*)'\s*(?:#.*)?$/)
+    if (quotedSingle) {
+      const value = quotedSingle[2].trim()
+      if (value) out[quotedSingle[1]] = value
+      continue
+    }
     const line = raw.replace(/#.*$/, '').trim()
     const bare = line.match(/^(access_token|op_ref)\s*=\s*(.+?)\s*$/)
-    if (bare && bare[2] && !bare[2].includes('"')) out[bare[1]] = bare[2]
+    if (bare && bare[2] && !bare[2].includes('"') && !bare[2].includes("'")) out[bare[1]] = bare[2]
   }
   return out
 }
@@ -38,14 +46,14 @@ export async function resolveToken (ctx) {
   const tried = []
 
   const envToken = (env.VIMEO_ACCESS_TOKEN || '').trim()
-  if (envToken) return { token: envToken, source: 'env' }
-  tried.push('VIMEO_ACCESS_TOKEN env (empty)')
+  if (envToken && !isPlaceholder(envToken)) return { token: envToken, source: 'env' }
+  tried.push('VIMEO_ACCESS_TOKEN env (empty or unexpanded placeholder)')
 
   const envRef = (env.VIMEO_TOKEN_OP_REF || '').trim()
-  if (envRef) {
+  if (envRef && !isPlaceholder(envRef)) {
     return { token: await opToken(ctx.execOp, envRef), source: '1password' }
   }
-  tried.push('VIMEO_TOKEN_OP_REF env (unset)')
+  tried.push('VIMEO_TOKEN_OP_REF env (unset or unexpanded placeholder)')
 
   const cfg = ctx.readConfigFile()
   const fileToken = cfg ? String(cfg.access_token || '').trim() : ''

@@ -118,3 +118,36 @@ test('a stray or unterminated quote yields no value, never a spliced one', () =>
   assert.deepEqual(parseConfigLines('access_token = abc123"\n'), {})
   assert.deepEqual(parseConfigLines('op_ref = "op://V/I/f # x\n'), {})
 })
+
+test('a literal unexpanded user_config placeholder in the token env is treated as absent', async () => {
+  const r = await resolveToken(ctx({
+    env: { VIMEO_ACCESS_TOKEN: '${user_config.vimeo_access_token}' },
+    readConfigFile: () => ({ access_token: 'filetok' })
+  }))
+  assert.deepEqual(r, { token: 'filetok', source: 'config-file' })
+})
+
+test('a literal unexpanded placeholder in the op ref env is treated as absent', async () => {
+  const r = await resolveToken(ctx({
+    env: { VIMEO_TOKEN_OP_REF: '${user_config.vimeo_token_op_ref}' },
+    readConfigFile: () => ({ access_token: 'filetok' })
+  }))
+  assert.deepEqual(r, { token: 'filetok', source: 'config-file' })
+})
+
+test('single-quoted values parse like double-quoted, protecting # and trimming', () => {
+  const parsed = parseConfigLines("op_ref = 'op://iDD/Vimeo API #2/credential'  # c\naccess_token = ' padded '\n")
+  assert.deepEqual(parsed, { op_ref: 'op://iDD/Vimeo API #2/credential', access_token: 'padded' })
+})
+
+test('a stray single quote in a bare value yields no value', () => {
+  assert.deepEqual(parseConfigLines("access_token = 'abc123\n"), {})
+  assert.deepEqual(parseConfigLines("access_token = abc123'\n"), {})
+})
+
+test('a readConfigFile that throws propagates as a hard failure', async () => {
+  await assert.rejects(
+    () => resolveToken(ctx({ readConfigFile: () => { throw new Error('config file at /x exists but cannot be read (EACCES)') } })),
+    (e) => e.message.includes('EACCES') && !Array.isArray(e.tried)
+  )
+})

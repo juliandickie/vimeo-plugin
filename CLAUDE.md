@@ -21,8 +21,13 @@ Server is ESM Node. From servers/vimeo-mcp run npm test (node --test).
 Four deterministic helper modules are unit tested (errors, hash, status,
 texttracks). The vimeo-client adapter and the tools layer are tested with an
 injected fake/recording client. An index wiring test confirms the server
-registers all expected tools. No manual npm install is needed - the
-SessionStart hook installs dependencies into the plugin data dir automatically.
+registers all expected tools. scripts/resolve-token.mjs is a fifth tested
+module - a dependency-free token resolution helper that lives at the plugin
+root, Node built-ins only, no npm install required. Its tests live in
+servers/vimeo-mcp/test/, importing the module across the package boundary by
+relative path, so the tested-module list is no longer just the original four
+helpers. No manual npm install is needed - the SessionStart hook installs
+dependencies into the plugin data dir automatically.
 
 ## Versioning
 

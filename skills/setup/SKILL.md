@@ -33,19 +33,28 @@ The token can be supplied three ways; the server tries them in this order
 and stops at the first configured one. A configured method that fails is a
 loud error, never a silent fallthrough.
 
-1. Direct token - paste the personal access token into the Vimeo Access
-Token config field (stored in the OS keychain). Simplest for a solo setup.
+Method 1 - Direct token - paste the personal access token into the Vimeo
+Access Token config field (stored in the OS keychain). Simplest for a
+solo setup.
 
-2. 1Password (recommended for teams) - store the token in a shared vault,
-then put its secret reference (op://VaultName/ItemName/FieldName) in the
-1Password Secret Reference config field. Needs the op CLI (brew install
-1password-cli) signed in to the account. The token never lands on disk and
-rotates centrally in the vault.
+Method 2 - 1Password (recommended for teams) - store the token in a
+shared vault, then put its secret reference
+(op://VaultName/ItemName/FieldName) in the 1Password Secret Reference
+config field. Needs the op CLI (brew install 1password-cli) signed in to
+the account. The token never lands on disk and rotates centrally in the
+vault. op must be signed in before the session starts (the read happens
+at server start and can prompt for biometric approval).
 
-3. Config file - create ~/.config/vimeo-plugin/config.toml (or under
-XDG_CONFIG_HOME) containing either access_token = "..." or op_ref =
+Method 3 - Config file - create ~/.config/vimeo-plugin/config.toml (or
+under XDG_CONFIG_HOME) containing either access_token = "..." or op_ref =
 "op://..." and chmod 600 it. For machines where neither config field nor
-1Password is available.
+1Password is available. Unquoted values cannot contain # or quote
+characters - quote the value if in doubt. When a file has both
+access_token and op_ref, access_token wins.
+
+Whichever method is used, the token is resolved once, when the MCP
+server starts - any token change, including rotating or replacing an
+existing one, needs the session restarted before it takes effect.
 
 If the server reports no token found, it lists exactly which of the three
 it tried - fix the one you intended and restart the session.

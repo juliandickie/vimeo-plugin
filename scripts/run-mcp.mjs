@@ -49,9 +49,8 @@ function makeExecOp(env) {
     }
     execFile(op, ['read', '--no-newline', ref], { timeout: 90000 }, (err, stdout, stderr) => {
       if (err) {
-        return reject(new Error(
-          `op read failed for ${ref} - ${String(stderr || err.message).trim().slice(0, 300)}`
-        ));
+        const detail = String(stderr || '').trim() || String(err.message || '').trim() || 'unknown error';
+        return reject(new Error(`op read failed for ${ref} - ${detail.slice(0, 300)}`));
       }
       resolve(stdout);
     });
@@ -62,7 +61,12 @@ function makeReadConfigFile(env) {
   return () => {
     const p = configPath(env, homedir());
     let text;
-    try { text = readFileSync(p, 'utf8'); } catch { return null; }
+    try {
+      text = readFileSync(p, 'utf8');
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw new Error(`config file at ${p} exists but cannot be read (${e.code}) - fix its permissions or remove it`);
+    }
     try {
       const mode = statSync(p).mode & 0o777;
       if (mode & 0o077) {
