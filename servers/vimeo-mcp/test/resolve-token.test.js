@@ -89,3 +89,26 @@ test('configPath honors XDG_CONFIG_HOME and falls back to ~/.config', () => {
   assert.equal(configPath({ XDG_CONFIG_HOME: '/x/cfg' }, '/Users/u'), '/x/cfg/vimeo-plugin/config.toml')
   assert.equal(configPath({}, '/Users/u'), '/Users/u/.config/vimeo-plugin/config.toml')
 })
+
+test('a config-file op_ref that errors is a hard failure, not a fallthrough', async () => {
+  await assert.rejects(
+    () => resolveToken(ctx({
+      readConfigFile: () => ({ op_ref: 'op://V/broken/f' }),
+      execOp: async () => { throw new Error('op exited 1') }
+    })),
+    (e) => e.message.includes('op exited 1') && !Array.isArray(e.tried)
+  )
+})
+
+test('quoted values keep # and internal spaces, and are trimmed', () => {
+  const parsed = parseConfigLines([
+    'op_ref = "op://iDD/Vimeo API #2/credential"  # trailing comment',
+    'access_token = "  padded  "'
+  ].join('\n'))
+  assert.deepEqual(parsed, { op_ref: 'op://iDD/Vimeo API #2/credential', access_token: 'padded' })
+})
+
+test('bare values stop at a comment and are trimmed', () => {
+  const parsed = parseConfigLines('op_ref = op://V/I/f   # note\n')
+  assert.deepEqual(parsed, { op_ref: 'op://V/I/f' })
+})

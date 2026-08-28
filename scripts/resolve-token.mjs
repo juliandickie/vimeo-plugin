@@ -11,9 +11,15 @@ export function configPath (env, homedir) {
 export function parseConfigLines (text) {
   const out = {}
   for (const raw of String(text).split('\n')) {
+    const quoted = raw.match(/^\s*(access_token|op_ref)\s*=\s*"([^"]*)"\s*(?:#.*)?$/)
+    if (quoted) {
+      const value = quoted[2].trim()
+      if (value) out[quoted[1]] = value
+      continue
+    }
     const line = raw.replace(/#.*$/, '').trim()
-    const m = line.match(/^(access_token|op_ref)\s*=\s*"?([^"]*?)"?\s*$/)
-    if (m && m[2]) out[m[1]] = m[2]
+    const bare = line.match(/^(access_token|op_ref)\s*=\s*(.+?)\s*$/)
+    if (bare && bare[2]) out[bare[1]] = bare[2]
   }
   return out
 }
@@ -42,11 +48,13 @@ export async function resolveToken (ctx) {
   tried.push('VIMEO_TOKEN_OP_REF env (unset)')
 
   const cfg = ctx.readConfigFile()
-  if (cfg && cfg.access_token) {
-    return { token: cfg.access_token, source: 'config-file' }
+  const fileToken = cfg ? String(cfg.access_token || '').trim() : ''
+  const fileRef = cfg ? String(cfg.op_ref || '').trim() : ''
+  if (cfg && fileToken) {
+    return { token: fileToken, source: 'config-file' }
   }
-  if (cfg && cfg.op_ref) {
-    return { token: await opToken(ctx.execOp, cfg.op_ref), source: 'config-file-op' }
+  if (cfg && fileRef) {
+    return { token: await opToken(ctx.execOp, fileRef), source: 'config-file-op' }
   }
   tried.push(cfg
     ? 'config.toml (present but has neither access_token nor op_ref)'
