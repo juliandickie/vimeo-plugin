@@ -1,0 +1,91 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { resolveToken, parseConfigLines, configPath } from '../../../scripts/resolve-token.mjs'
+
+function ctx (overrides = {}) {
+  return Object.assign({
+    env: {},
+    execOp: async () => { throw new Error('execOp should not be called') },
+    readConfigFile: () => null
+  }, overrides)
+}
+
+test('env token wins untouched and short-circuits', async () => {
+  const r = await resolveToken(ctx({ env: { VIMEO_ACCESS_TOKEN: ' tok123 ' } }))
+  assert.deepEqual(r, { token: 'tok123', source: 'env' })
+})
+
+test('op ref from env resolves via execOp', async () => {
+  const calls = []
+  const r = await resolveToken(ctx({
+    env: { VIMEO_TOKEN_OP_REF: 'op://iDD/Vimeo API/credential' },
+    execOp: async (ref) => { calls.push(ref); return 'optok\n' }
+  }))
+  assert.deepEqual(r, { token: 'optok', source: '1password' })
+  assert.deepEqual(calls, ['op://iDD/Vimeo API/credential'])
+})
+
+test('a set op ref that errors is a hard failure, not a fallthrough', async () => {
+  await assert.rejects(
+    () => resolveToken(ctx({
+      env: { VIMEO_TOKEN_OP_REF: 'op://iDD/Vimeo API/credential' },
+      execOp: async () => { throw new Error('op exited 1') },
+      readConfigFile: () => ({ access_token: 'should-not-be-reached' })
+    })),
+    (e) => e.message.includes('op exited 1')
+  )
+})
+
+test('a set op ref returning empty output is a hard failure naming the ref', async () => {
+  await assert.rejects(
+    () => resolveToken(ctx({
+      env: { VIMEO_TOKEN_OP_REF: 'op://iDD/Vimeo API/credential' },
+      execOp: async () => '  \n'
+    })),
+    (e) => e.message.includes('op://iDD/Vimeo API/credential') && e.message.includes('empty')
+  )
+})
+
+test('config file access_token is used when env is empty', async () => {
+  const r = await resolveToken(ctx({
+    readConfigFile: () => ({ access_token: 'filetok' })
+  }))
+  assert.deepEqual(r, { token: 'filetok', source: 'config-file' })
+})
+
+test('config file op_ref resolves via execOp', async () => {
+  const r = await resolveToken(ctx({
+    readConfigFile: () => ({ op_ref: 'op://Personal/Vimeo/token' }),
+    execOp: async () => 'cfgoptok'
+  }))
+  assert.deepEqual(r, { token: 'cfgoptok', source: 'config-file-op' })
+})
+
+test('nothing configured throws with a tried list', async () => {
+  await assert.rejects(
+    () => resolveToken(ctx()),
+    (e) => Array.isArray(e.tried) && e.tried.length === 3 &&
+      e.message.includes('VIMEO_ACCESS_TOKEN') &&
+      e.message.includes('VIMEO_TOKEN_OP_REF') &&
+      e.message.includes('config.toml')
+  )
+})
+
+test('parseConfigLines reads quoted and bare values and ignores comments', () => {
+  const parsed = parseConfigLines([
+    '# Vimeo plugin token config',
+    'access_token = "abc123"',
+    'op_ref = op://V/I/f',
+    'unknown_key = "ignored"'
+  ].join('\n'))
+  assert.deepEqual(parsed, { access_token: 'abc123', op_ref: 'op://V/I/f' })
+})
+
+test('parseConfigLines returns empty object for unrelated content', () => {
+  assert.deepEqual(parseConfigLines('just prose\n'), {})
+})
+
+test('configPath honors XDG_CONFIG_HOME and falls back to ~/.config', () => {
+  assert.equal(configPath({ XDG_CONFIG_HOME: '/x/cfg' }, '/Users/u'), '/x/cfg/vimeo-plugin/config.toml')
+  assert.equal(configPath({}, '/Users/u'), '/Users/u/.config/vimeo-plugin/config.toml')
+})
