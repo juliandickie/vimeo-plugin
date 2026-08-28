@@ -17,9 +17,9 @@ Accepted to ride at the 0.2.1 final review; each is deliberate, not forgotten.
   with the SessionStart hook's npm ci, so it belongs on a separate
   maintenance branch, not a release commit.
 
-- Bare (unquoted) config values cannot contain # or quote characters - the
-  parser treats them as comment start or malformed. Documented in the setup
-  skill (quote the value if in doubt); not a code change.
+- Bare (unquoted) config values cannot contain # or quote characters.
+  RESOLVED by the post-review fix wave (f6776ca) - such lines are now
+  rejected whole and reported by line number, never truncated or accepted.
 
 - process.exit(1) after process.stderr.write in the launcher is async-lossy
   in theory on macOS pipes; verified intact in practice for these small
