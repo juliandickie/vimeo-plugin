@@ -112,3 +112,9 @@ test('bare values stop at a comment and are trimmed', () => {
   const parsed = parseConfigLines('op_ref = op://V/I/f   # note\n')
   assert.deepEqual(parsed, { op_ref: 'op://V/I/f' })
 })
+
+test('a stray or unterminated quote yields no value, never a spliced one', () => {
+  assert.deepEqual(parseConfigLines('access_token = "abc123\n'), {})
+  assert.deepEqual(parseConfigLines('access_token = abc123"\n'), {})
+  assert.deepEqual(parseConfigLines('op_ref = "op://V/I/f # x\n'), {})
+})

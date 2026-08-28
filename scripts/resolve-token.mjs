@@ -19,7 +19,7 @@ export function parseConfigLines (text) {
     }
     const line = raw.replace(/#.*$/, '').trim()
     const bare = line.match(/^(access_token|op_ref)\s*=\s*(.+?)\s*$/)
-    if (bare && bare[2]) out[bare[1]] = bare[2]
+    if (bare && bare[2] && !bare[2].includes('"')) out[bare[1]] = bare[2]
   }
   return out
 }
