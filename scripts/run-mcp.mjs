@@ -6,10 +6,16 @@
 // to use in the env block. So this tiny launcher - which needs NO third-party deps -
 // lives in the plugin root and reads VIMEO_MCP_DATA from env, then spawns the real
 // server from the data dir where @modelcontextprotocol/sdk and @vimeo/vimeo are installed.
+//
+// It also resolves the Vimeo access token through the chain (env, 1Password, config
+// file) before spawning, so the server always receives VIMEO_ACCESS_TOKEN directly.
 
-import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { env, execPath, exit } from 'node:process';
+import { configPath, parseConfigLines, resolveToken } from './resolve-token.mjs';
 
 const dataDir = env.VIMEO_MCP_DATA;
 if (!dataDir) {
@@ -23,7 +29,69 @@ if (!dataDir) {
 
 const serverPath = join(dataDir, 'vimeo-mcp', 'index.js');
 
-const child = spawn(execPath, [serverPath], { stdio: 'inherit', env });
+function findOp(env) {
+  const candidates = (env.PATH || '').split(delimiter).filter(Boolean)
+    .map((d) => join(d, 'op'))
+    .concat(['/opt/homebrew/bin/op', '/usr/local/bin/op']);
+  for (const p of candidates) {
+    try { if (existsSync(p)) return p; } catch {}
+  }
+  return null;
+}
+
+function makeExecOp(env) {
+  return (ref) => new Promise((resolve, reject) => {
+    const op = findOp(env);
+    if (!op) {
+      return reject(new Error(
+        `1Password CLI (op) not found for secret reference ${ref} - install it (brew install 1password-cli) or use another token method`
+      ));
+    }
+    execFile(op, ['read', '--no-newline', ref], { timeout: 90000 }, (err, stdout, stderr) => {
+      if (err) {
+        return reject(new Error(
+          `op read failed for ${ref} - ${String(stderr || err.message).trim().slice(0, 300)}`
+        ));
+      }
+      resolve(stdout);
+    });
+  });
+}
+
+function makeReadConfigFile(env) {
+  return () => {
+    const p = configPath(env, homedir());
+    let text;
+    try { text = readFileSync(p, 'utf8'); } catch { return null; }
+    try {
+      const mode = statSync(p).mode & 0o777;
+      if (mode & 0o077) {
+        process.stderr.write(`vimeo-mcp launcher: ${p} is readable by group or others - run chmod 600 on it.\n`);
+      }
+    } catch {}
+    return parseConfigLines(text);
+  };
+}
+
+let resolved;
+try {
+  resolved = await resolveToken({
+    env,
+    execOp: makeExecOp(env),
+    readConfigFile: makeReadConfigFile(env)
+  });
+} catch (e) {
+  process.stderr.write(`vimeo-mcp launcher: ${e.message}\n`);
+  exit(1);
+}
+if (resolved.source !== 'env') {
+  process.stderr.write(`vimeo-mcp launcher: Vimeo token resolved from ${resolved.source}.\n`);
+}
+
+const child = spawn(execPath, [serverPath], {
+  stdio: 'inherit',
+  env: { ...env, VIMEO_ACCESS_TOKEN: resolved.token }
+});
 
 child.on('error', (e) => {
   process.stderr.write(`vimeo-mcp launcher: failed to start server at ${serverPath}: ${e.message}\n`);
