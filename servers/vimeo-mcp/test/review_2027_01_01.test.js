@@ -172,7 +172,8 @@ test('a replace is sent once, to the right video, and says when it failed or the
   v.upload = (done, failed) => failed(new Error('tus: failed to upload chunk'))
   assert.equal((await v.tools.vimeo_replace_source(args)).error.code, 'upload_interrupted')
   assert.equal(v.sent.length, 4)
-  v.upload = (done) => { writeFileSync(filePath, 'a longer video'); done() }
+  let text = 'a longer video'
+  v.upload = (done) => { writeFileSync(filePath, text += '!'); done() }
   for (const r of [await v.tools.vimeo_replace_source(args), await v.tools.vimeo_upload_video({ filePath, name: 'x' })]) assert.match(r.error?.message ?? '', /changed during the upload/)
 })
 
@@ -205,7 +206,7 @@ test('the install hook lets one session install at a time', () => {
   const dir = folder(); const bin = join(dir, 'bin'); const lock = join(dir, 'data', '.install.lock')
   mkdirSync(bin); mkdirSync(lock, { recursive: true })
   writeFileSync(join(bin, 'npm'), `#!/bin/sh\nmkdir -p node_modules\necho ran >> "${dir}/npm.log"\n`); chmodSync(join(bin, 'npm'), 0o755)
-  const run = () => spawnSync('bash', [join(root, 'scripts', 'install-deps.sh')], { env: { PATH: `${bin}:${process.env.PATH}`, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: join(dir, 'data') }, encoding: 'utf8' })
+  const run = () => spawnSync('bash', ['-c', 'MAIN=$$ exec bash "$0"', join(root, 'scripts', 'install-deps.sh')], { env: { PATH: `${bin}:${process.env.PATH}`, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: join(dir, 'data') }, encoding: 'utf8' })
   const waiting = run()
   assert.equal(waiting.status, 0)
   assert.match(waiting.stderr, /another session is installing/)
@@ -215,9 +216,9 @@ test('the install hook lets one session install at a time', () => {
   assert.equal(run().status, 0)
   assert.equal(existsSync(join(dir, 'npm.log')), true)
   assert.equal(existsSync(lock), false)
-  if (process.platform === 'win32') return // ps differs there
+  if (process.platform === 'win32') return // a kill looks different there
   rmSync(join(dir, 'npm.log')); rmSync(join(dir, 'data'), { recursive: true })
-  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir -p node_modules\nkill -9 $(ps -o ppid= -p $PPID) $PPID\n')
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir -p node_modules\nkill -9 $MAIN\n')
   assert.equal(run().status, null) // killed in the middle of npm
   writeFileSync(join(bin, 'npm'), `#!/bin/sh\nmkdir -p node_modules\necho ran >> "${dir}/npm.log"\n`)
   utimesSync(lock, old, old)
