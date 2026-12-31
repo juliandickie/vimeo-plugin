@@ -35,7 +35,7 @@ function assertVideoFile (value) {
   if (!isAbsolute(value)) refuse('must be a full path')
   const file = statSync(value, { throwIfNoEntry: false })
   if (!file?.isFile() || file.size === 0) refuse('is not a file with anything in it')
-  if (!VIDEO_FILE.test(realpathSync(value))) refuse('is not a video file')
+  if (!VIDEO_FILE.test(realpathSync(value))) refuse('has no video ending in its name, such as .mp4. If it is a video, save it with its ending')
   try { accessSync(value, constants.R_OK) } catch { refuse('cannot be read') }
   return () => {
     const now = statSync(value, { throwIfNoEntry: false })

@@ -17,7 +17,7 @@ async function withRetry (fn, retries, backoffMs) {
       return await fn()
     } catch (err) {
       const classified = classifyVimeoError(err)
-      if (RETRYABLE.has(classified.code) && attempt < retries) {
+      if (!err.once && RETRYABLE.has(classified.code) && attempt < retries) {
         attempt++
         await sleep(backoffMs * attempt)
         continue
@@ -84,9 +84,9 @@ export function makeTools (client, opts = {}) {
     vimeo_delete_texttrack: ({ trackUri }) => removeTrack(trackUri),
 
     vimeo_upsert_texttrack: async ({ videoId, type, language, name, contents }) => {
-      // VTT and SRT both hold "-->" on every cue. A file path or a sign-in page does not.
-      if (typeof contents !== 'string' || !contents.includes('-->')) {
-        return fail(Object.assign(new Error('contents holds no captions (no -->) - nothing was changed'), { statusCode: 400 }))
+      // VTT and SRT both hold a line such as 00:01.000 --> 00:02.000 for every cue. A file path or a sign-in page does not.
+      if (typeof contents !== 'string' || !/\d[.,]\d{3}\s*-->\s*\d/.test(contents)) {
+        return fail(Object.assign(new Error('contents holds no captions (no line with two times and -->) - nothing was changed'), { statusCode: 400 }))
       }
       // The old track stays, and stays visible, until the new one is up. Every finished step is kept
       // between tries, so a second try never makes a second track or removes another one.
@@ -94,7 +94,11 @@ export function makeTools (client, opts = {}) {
       const result = await run(async () => {
         plan ??= planTextTrackUpsert(await client.listTextTracks(videoId), { type, language })
         const { old } = plan
-        created ??= await client.createTextTrack(videoId, { type, language, name: name ?? old?.name, active: old ? false : undefined })
+        created ??= await client.createTextTrack(videoId, { type, language, name: name ?? old?.name, active: old ? false : undefined }).catch((err) => {
+          if (err.statusCode >= 400 && err.statusCode < 500) throw err
+          // Vimeo may have made the track, so asking again could make a second one.
+          throw Object.assign(new Error(`${err.message} - Vimeo may have made a new empty track, so check the tracks before you try again. No other track was changed`), { statusCode: err.statusCode, once: true })
+        })
         if (typeof created?.link !== 'string') {
           throw Object.assign(new Error('texttrack create response missing upload link'), { statusCode: 400 })
         }
@@ -105,15 +109,18 @@ export function makeTools (client, opts = {}) {
           }
           httpStatus = code
         }
-        if (old && old.active !== false && !shown) {
+        if (!shown && (old ? old.active !== false : created.active === false)) {
           await client.showTextTrack(created.uri)
           shown = true
         }
         return { action: plan.action, trackUri: created.uri, httpStatus }
       })
       if (!result.ok) {
-        if (created) {
-          const state = httpStatus ? 'is uploaded but may not be showing' : 'is empty'
+        // A track that never got its captions is of no use, and each new run would leave one more.
+        if (created?.uri && !httpStatus && (await removeTrack(created.uri)).ok) {
+          result.error = { ...result.error, message: `${result.error.message} - the tracks on the video are as they were` }
+        } else if (created) {
+          const state = httpStatus ? 'is uploaded but may not be showing' : 'may be empty'
           result.error = { ...result.error, message: `${result.error.message} - the new track ${created.uri} ${state}${plan.old ? `, and the old one (${plan.old.uri}) is still there` : ''}, so check the tracks` }
         }
         return result

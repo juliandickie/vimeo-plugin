@@ -21,14 +21,14 @@ const track = (id, more) => ({ uri: `/videos/1/texttracks/${id}`, language: 'en'
 
 // A Vimeo that keeps its text tracks. `fail` gives the statuses that the next calls of a method answer
 // with. `lost` does the same after the work is done, like an answer that got lost.
-function vimeo ({ tracks = [track(9)], fail = {}, lost = {} } = {}) {
+function vimeo ({ tracks = [track(9)], fail = {}, lost = {}, made = {} } = {}) {
   const v = { tracks: tracks.map((t) => ({ ...t })), sent: [], next: 10 }
   const find = (o) => v.tracks.find((t) => t.uri === o.path)
   const api = {
     request (o, cb) {
       v.sent.push(`${o.method} ${o.path}`)
       const status = fail[o.method]?.shift()
-      if (status) return cb(new Error('busy'), null, status, {})
+      if (status) return cb(new Error('busy'), null, status === 'none' ? undefined : status, {})
       const late = lost[o.method]?.shift()
       if (late) { const answer = cb; cb = () => answer(new Error('busy'), null, late, {}) }
       if (o.method === 'GET') return cb(null, { data: v.tracks.map((t) => ({ ...t })) }, 200, {})
@@ -39,9 +39,9 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {} } = {}) {
         return cb(null, {}, 200, {})
       }
       if (o.method === 'PUT') { v.tracks.find((t) => t.link === `https://${o.hostname}/${o.path}`).contents = o.body; return cb(null, {}, 200, {}) }
-      const made = track(v.next++, { active: true, ...o.query, link: `https://captions.cloud.vimeo.com/${v.next}` })
-      v.tracks.push(made)
-      cb(null, { ...made }, 201, {})
+      const fresh = track(v.next++, { active: made.active ?? true, ...o.query, link: `https://captions.cloud.vimeo.com/${v.next}` })
+      v.tracks.push(fresh)
+      cb(null, { ...fresh }, 201, {})
     },
     replace (f, uri, p, done, progress, failed) { v.sent.push(`replace ${uri} with ${f}`); v.upload ? v.upload(() => done(uri), failed) : done(uri) },
     upload (f, p, done, progress, failed) { v.sent.push('upload'); v.upload ? v.upload(() => done('/videos/2'), failed) : done('/videos/2') }
@@ -52,11 +52,27 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {} } = {}) {
 }
 
 test('text that is not captions never touches the captions that are there', async () => {
-  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>']) {
+  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions']) {
     const v = vimeo()
     const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents })
     assert.equal(r.error.code, 'invalid_input')
     assert.deepEqual(v.sent, [])
+  }
+})
+
+test('captions in either format are captions', async () => {
+  for (const contents of ['1\n00:00:01,000 --> 00:00:02,000\nHi', '1\r\n00:00:01,000-->00:00:02,000\r\nHi', '\uFEFFWEBVTT\n\n00:01.000 --> 00:02.000\nHi']) {
+    assert.equal((await vimeo().tools.vimeo_upsert_texttrack({ ...captions, contents })).ok, true, contents)
+  }
+})
+
+test('a first track shows, also when Vimeo makes it hidden, and a given name is used', async () => {
+  for (const active of [undefined, false]) {
+    const v = vimeo({ tracks: [], made: { active } })
+    const r = await v.tools.vimeo_upsert_texttrack({ ...captions, name: 'English (CC)' })
+    assert.deepEqual([r.data.action, r.data.note], ['create', undefined])
+    assert.deepEqual(v.tracks.map((t) => [t.name, t.active, t.contents]), [['English (CC)', true, CUES]])
+    assert.equal(v.sent.some((s) => s.startsWith('PATCH')), active === false)
   }
 })
 
@@ -68,17 +84,35 @@ test('new captions take over from the old ones, with their name', async () => {
 })
 
 test('whatever fails on the way, the old captions are still there and showing', async () => {
-  for (const [method, state] of [['POST', null], ['PUT', /track \/videos\/1\/texttracks\/10 is empty, and the old one \(\/videos\/1\/texttracks\/9\) is still there/], ['PATCH', /may not be showing/]]) {
+  for (const [method, state] of [['POST', /may have made a new empty track/], ['PUT', /tracks on the video are as they were/], ['PATCH', /may not be showing/]]) {
     const v = vimeo({ fail: { [method]: [503, 503] } })
     const r = await v.tools.vimeo_upsert_texttrack(captions)
     assert.equal(r.ok, false, method)
     assert.deepEqual(v.seen(), ['9'], method)
-    if (state) assert.match(r.error.message, state)
+    assert.match(r.error.message, state)
+    assert.equal(v.tracks.length, method === 'PATCH' ? 2 : 1, method)
   }
+  const v = vimeo({ fail: { PUT: [403], DELETE: [403] } }) // a token that may not delete
+  const r = await v.tools.vimeo_upsert_texttrack(captions)
+  assert.match(r.error.message, /track \/videos\/1\/texttracks\/10 may be empty, and the old one \(\/videos\/1\/texttracks\/9\) is still there/)
+  assert.deepEqual(v.seen(), ['9'])
+})
+
+test('a new track is asked for once when nobody knows whether it was made', async () => {
+  for (const [how, status] of [['fail', 503], ['lost', 503], ['fail', 302], ['fail', 'none']]) {
+    const v = vimeo({ [how]: { POST: [status] } })
+    const r = await v.tools.vimeo_upsert_texttrack(captions)
+    assert.match(r.error.message, /may have made a new empty track/)
+    assert.equal(v.sent.filter((s) => s.startsWith('POST')).length, 1)
+    assert.deepEqual(v.seen(), ['9'])
+  }
+  const busy = vimeo({ fail: { POST: [429] } }) // a clear no
+  assert.equal((await busy.tools.vimeo_upsert_texttrack({ ...captions, type: 'Captions' })).data.action, 'replace')
+  assert.deepEqual(busy.seen(), ['10'])
 })
 
 test('a second try never makes a second track or removes another one', async () => {
-  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+  for (const method of ['PUT', 'PATCH', 'DELETE']) {
     const v = vimeo({ tracks: [track(9), track(8, { name: 'English (SDH)', active: false })], fail: { [method]: [503] } })
     const r = await v.tools.vimeo_upsert_texttrack(captions)
     assert.deepEqual([r.ok, r.data?.action], [true, 'replace'], method)

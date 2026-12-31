@@ -7,10 +7,11 @@
   could delete another track of the same language and report success. The new track is made
   hidden, filled, shown, and only then is the old one removed. It keeps the old name. If Vimeo
   will not remove the old track, the result says so in `note`, and the new captions are live.
+  Removing it needs the `delete` scope on the token.
 - `vimeo_upsert_texttrack` refuses text that holds no captions, such as a file path or a
   sign-in page. That used to replace live captions with a success message.
 - `vimeo_replace_source` and `vimeo_upload_video` take only a full path to a video file that
-  can be read. An unreadable file crashed the server and left an unfinished version on the
+  can be read, with its ending (such as .mp4) in the name. An unreadable file crashed the server and left an unfinished version on the
   live video, and a relative path could name another file. A file that changes during the
   upload is an error.
 - `vimeo_get_video` returns `language`, which the skills use to choose captions or subtitles.

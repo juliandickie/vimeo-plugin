@@ -32,7 +32,9 @@ uri, language, type, active.
 language (BCP 47), optional name, contents (the raw text of the VTT or SRT file itself, not a file path and not base64). It
 adds the new track hidden, uploads the contents, shows it, and then removes
 the old track of the same language and type. If anything fails before that,
-the old captions are still there and showing, and the error names both tracks.
+the old captions are still there and showing, and the error says what is left.
+If the error says that Vimeo may have made a new empty track, list the tracks
+before you run it again.
 A note in the result means the new captions are up and something is left to
 tell the user, for example an old track that Vimeo would not remove (that
 needs a token with the delete scope). Idempotent at the workflow level via the
