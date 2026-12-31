@@ -97,7 +97,7 @@ test('an old track that Vimeo will not remove is hidden, and the result says so'
   const v = vimeo({ fail: { DELETE: [403] } })
   const r = await v.tools.vimeo_upsert_texttrack(captions)
   assert.equal(r.ok, true)
-  assert.match(r.data.note, /are showing\. The old track \/videos\/1\/texttracks\/9 is hidden and still on the video.*busy/)
+  assert.match(r.data.note, /are showing\. The old track \/videos\/1\/texttracks\/9 is hidden and may still be on the video.*busy/)
   assert.deepEqual(v.seen(), ['10'])
 })
 
@@ -138,6 +138,8 @@ test('a long list is read to its end, because a hidden track would be made twice
   const pages = { '/videos/1/texttracks?per_page=100': { data: [{ uri: 'a' }], paging: { next: '/x' } }, '/videos/1/texttracks?per_page=100&page=2': { data: [{ uri: 'b' }], paging: { next: null } } }
   const client = new VimeoClient({ accessToken: 't' }, () => ({ request: (o, cb) => cb(null, pages[o.path], 200, {}) }))
   assert.deepEqual((await client.listTextTracks('1')).map((t) => t.uri), ['a', 'b'])
+  const endless = new VimeoClient({ accessToken: 't' }, () => ({ request: (o, cb) => cb(null, { data: [{}], paging: { next: '/x' } }, 200, {}) }))
+  await assert.rejects(endless.listVersions('1'), /does not end/)
 })
 
 test('a file that cannot be used is refused before Vimeo is told of a new version', async () => {
@@ -188,7 +190,9 @@ test('an argument that a tool does not know is refused, not ignored', async () =
   assert.equal((await callTool(vimeo({ fail: { GET: [404] } }).tools, 'vimeo_list_texttracks', { videoId: '1' })).isError, true)
   const missing = await callTool(v.tools, 'vimeo_replace_source', { videoUri: '/videos/1' })
   assert.match(missing.content[0].text, /filePath is required/)
-  assert.equal((await v.tools.vimeo_update_video_metadata({ videoId: '1' })).error.code, 'invalid_input')
+  for (const args of [{ videoId: '1' }, { videoId: '1', name: ' ' }, { videoId: '1', name: null }, { videoId: '1', name: 'x', description: null }, { videoId: 9007199254740993, name: 'x' }]) {
+    assert.equal((await v.tools.vimeo_update_video_metadata(args)).error?.code, 'invalid_input', JSON.stringify(args))
+  }
   assert.deepEqual(v.sent, [])
 })
 

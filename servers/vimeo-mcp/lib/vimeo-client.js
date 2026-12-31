@@ -9,7 +9,8 @@ const require = createRequire(import.meta.url)
 // before it can restructure the URL. statusCode 400 classifies as
 // invalid_input in the tools layer - no retries.
 function assertDigitsOnlyId (value, label) {
-  if ((typeof value !== 'string' && typeof value !== 'number') || !/^\d+$/.test(String(value))) {
+  // A number too large for JavaScript is rounded, and would name another video.
+  if ((typeof value !== 'string' && !Number.isSafeInteger(value)) || !/^\d+$/.test(String(value))) {
     throw Object.assign(
       new Error(`${label} must be a digits-only id, got ${JSON.stringify(String(value).slice(0, 100))}`),
       { statusCode: 400 }
@@ -93,6 +94,7 @@ export class VimeoClient {
       if (!Array.isArray(body?.data)) throw new Error(`Vimeo gave no list for ${path}`)
       all.push(...body.data)
       if (!body.paging?.next || body.data.length === 0) return all
+      if (page === 100) throw new Error(`Vimeo's list for ${path} does not end`)
     }
   }
 
@@ -172,6 +174,9 @@ export class VimeoClient {
 
   async updateMetadata (videoId, { name, description }) {
     assertDigitsOnlyId(videoId, 'videoId')
+    if ((name !== undefined && (typeof name !== 'string' || !name.trim())) || (description !== undefined && typeof description !== 'string')) {
+      throw Object.assign(new Error('name must be text and not empty, and description must be text'), { statusCode: 400 })
+    }
     const query = {}
     if (name !== undefined) query.name = name
     if (description !== undefined) query.description = description

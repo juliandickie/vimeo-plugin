@@ -122,7 +122,7 @@ export function makeTools (client, opts = {}) {
         const removed = await removeTrack(plan.old.uri)
         if (plan.old.active === false) result.data.note = 'The old track was hidden, so the new one is hidden too.'
         if (!removed.ok) {
-          result.data.note = `${result.data.note ?? `The new ${type} are showing.`} The old track ${plan.old.uri} is hidden and still on the video, because it could not be removed: ${removed.error.message}`
+          result.data.note = `${result.data.note ?? `The new ${type} are showing.`} The old track ${plan.old.uri} is hidden and may still be on the video, because removing it did not work: ${removed.error.message}`
         }
       }
       return result
