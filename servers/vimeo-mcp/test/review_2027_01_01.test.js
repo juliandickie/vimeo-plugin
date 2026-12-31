@@ -126,6 +126,14 @@ test('an answer that never comes, a redirect and an odd list are errors', async 
   assert.equal(await stored.uploadTextTrackFile('https://captions.cloud.vimeo.com/x', CUES), 200)
 })
 
+test('an upload that goes quiet is an error, and one that moves is not', async () => {
+  const filePath = join(folder(), 'lesson.mp4'); writeFileSync(filePath, 'video')
+  const upload = (run) => new VimeoClient({ accessToken: 't', stallMs: 60 }, () => ({ upload: run })).uploadVideo(filePath, { name: 'x' })
+  await assert.rejects(upload(() => {}), /no progress/)
+  const slow = (f, p, done, progress) => { let n = 0; const tick = setInterval(() => { progress(); if (++n === 6) { clearInterval(tick); done('/videos/2') } }, 20) }
+  assert.equal(await upload(slow), '/videos/2')
+})
+
 test('a long list is read to its end, because a hidden track would be made twice', async () => {
   const pages = { '/videos/1/texttracks?per_page=100': { data: [{ uri: 'a' }], paging: { next: '/x' } }, '/videos/1/texttracks?per_page=100&page=2': { data: [{ uri: 'b' }], paging: { next: null } } }
   const client = new VimeoClient({ accessToken: 't' }, () => ({ request: (o, cb) => cb(null, pages[o.path], 200, {}) }))

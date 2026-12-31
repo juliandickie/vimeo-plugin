@@ -59,13 +59,12 @@ export function createDefaultClient (config) {
   return new Vimeo(config.clientId || '', config.clientSecret || '', config.accessToken)
 }
 
-const fileChanged = (uri) => new Error(`the file changed during the upload, so ${uri} may be wrong or cut short - upload it again`)
-
 export class VimeoClient {
   constructor (config, clientFactory = createDefaultClient) {
     this._client = clientFactory(config)
     this._token = config.accessToken
     this._timeoutMs = config.timeoutMs ?? 60_000
+    this._stallMs = config.stallMs ?? 600_000
   }
 
   _request (options) {
@@ -183,35 +182,42 @@ export class VimeoClient {
     return res.body
   }
 
-  replaceSource (filePath, videoUri) {
+  // One upload, by whichever library call `start` makes.
+  _upload (filePath, start) {
     const isUnchanged = assertVideoFile(filePath)
-    assertUriShape(videoUri, 'videoUri', /^\/videos\/\d+$/)
     return new Promise((resolve, reject) => {
-      this._client.replace(
-        filePath,
-        videoUri,
-        {},
-        (uri) => isUnchanged() ? resolve(uri) : reject(fileChanged(uri)),
-        () => {},
-        (err) => reject(new Error(typeof err === 'string' ? err : ((err && err.message) || 'replace failed')))
+      let timer
+      // A dead connection, or a file that got shorter, goes quiet and never calls back.
+      const alive = () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => reject(new Error('the upload made no progress for ten minutes, so look at the video in Vimeo')), this._stallMs)
+      }
+      alive()
+      start(
+        (uri) => {
+          clearTimeout(timer)
+          if (isUnchanged()) resolve(uri)
+          else reject(new Error(`the file changed during the upload, so ${uri} may be wrong or cut short - upload it again`))
+        },
+        alive,
+        (err) => {
+          clearTimeout(timer)
+          reject(new Error(typeof err === 'string' ? err : ((err && err.message) || 'upload failed')))
+        }
       )
     })
   }
 
+  replaceSource (filePath, videoUri) {
+    assertUriShape(videoUri, 'videoUri', /^\/videos\/\d+$/)
+    return this._upload(filePath, (...callbacks) => this._client.replace(filePath, videoUri, {}, ...callbacks))
+  }
+
   uploadVideo (filePath, { name, description } = {}) {
-    const isUnchanged = assertVideoFile(filePath)
     const params = {}
     if (name !== undefined) params.name = name
     if (description !== undefined) params.description = description
-    return new Promise((resolve, reject) => {
-      this._client.upload(
-        filePath,
-        params,
-        (uri) => isUnchanged() ? resolve(uri) : reject(fileChanged(uri)),
-        () => {},
-        (err) => reject(new Error(typeof err === 'string' ? err : ((err && err.message) || 'upload failed')))
-      )
-    })
+    return this._upload(filePath, (...callbacks) => this._client.upload(filePath, params, ...callbacks))
   }
 
   async moveVideoToFolder (folderId, videoId) {

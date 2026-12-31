@@ -14,8 +14,8 @@
   live video, and a relative path could name another file. A file that changes during the
   upload is an error.
 - `vimeo_get_video` returns `language`, which the skills use to choose captions or subtitles.
-- A refused upload says why, and is no longer called `upload_interrupted`. A redirect, or no
-  answer within a minute, is an error.
+- A refused upload says why, and is no longer called `upload_interrupted`. A redirect, no answer
+  within a minute, and an upload with no progress for ten minutes are errors.
 - A tool refuses an argument that it does not know, and a missing one. A title sent as
   `title` in place of `name` used to change nothing and report success.
 - Text tracks and versions are read to the end of the list, and not only the first 25.
