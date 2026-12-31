@@ -1,10 +1,8 @@
 export function planTextTrackUpsert (existingTracks, target) {
-  const tracks = Array.isArray(existingTracks) ? existingTracks : []
-  const match = tracks.find(
-    t => t && t.language === target.language && t.type === target.type
-  )
-  if (match) {
-    return { action: 'replace', existingUri: match.uri }
-  }
-  return { action: 'create', existingUri: null }
+  const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase()
+  const matches = (Array.isArray(existingTracks) ? existingTracks : [])
+    .filter((t) => t && same(t.language, target.language) && t.type === target.type)
+  // The one that viewers see comes first. Another one can be a draft.
+  const old = matches.find((t) => t.active) ?? matches[0]
+  return { action: old ? 'replace' : 'create', old: old ?? null }
 }

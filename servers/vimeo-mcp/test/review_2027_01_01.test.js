@@ -1,9 +1,9 @@
 // Faults found in the 1 January 2027 review. Each test failed before its fix.
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { callTool } from '../index.js'
@@ -12,110 +12,210 @@ import { VimeoClient } from '../lib/vimeo-client.js'
 import { main } from '../../../scripts/run-mcp.mjs'
 
 const root = join(import.meta.dirname, '..', '..', '..')
-const captions = { videoId: '1', type: 'captions', language: 'en' }
+const temp = mkdtempSync(join(tmpdir(), 'vimeo-'))
+after(() => rmSync(temp, { recursive: true, force: true }))
+const folder = () => mkdtempSync(join(temp, 'x-'))
+const CUES = 'WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n'
+const captions = { videoId: '1', type: 'captions', language: 'en', contents: CUES }
+const track = (id, more) => ({ uri: `/videos/1/texttracks/${id}`, language: 'en', type: 'captions', name: `Track ${id}`, active: true, ...more })
 
-// A Vimeo that keeps its text tracks, and fails where it is told to.
-function vimeo ({ fail = {}, onFail = () => {} } = {}) {
-  const v = { tracks: [{ uri: '/videos/1/texttracks/9', language: 'en', type: 'captions' }], sent: [] }
+// A Vimeo that keeps its text tracks. `fail` gives the statuses that the next calls of a method answer
+// with. `lost` does the same after the work is done, like an answer that got lost.
+function vimeo ({ tracks = [track(9)], fail = {}, lost = {} } = {}) {
+  const v = { tracks: tracks.map((t) => ({ ...t })), sent: [], next: 10 }
+  const find = (o) => v.tracks.find((t) => t.uri === o.path)
   const api = {
     request (o, cb) {
       v.sent.push(`${o.method} ${o.path}`)
-      if (fail[o.method]) { const status = fail[o.method]; onFail(); return cb(new Error('busy'), null, status, {}) }
-      if (o.method === 'GET') return cb(null, { data: v.tracks, total: v.tracks.length }, 200, {})
-      if (o.method === 'DELETE') { v.tracks = []; return cb(null, '', 204, {}) }
-      cb(null, { uri: '/videos/1/texttracks/10', link: 'https://captions.cloud.vimeo.com/x' }, 201, {})
+      const status = fail[o.method]?.shift()
+      if (status) return cb(new Error('busy'), null, status, {})
+      const late = lost[o.method]?.shift()
+      if (late) { const answer = cb; cb = () => answer(new Error('busy'), null, late, {}) }
+      if (o.method === 'GET') return cb(null, { data: v.tracks.map((t) => ({ ...t })) }, 200, {})
+      if (o.method === 'DELETE') { v.tracks = v.tracks.filter((t) => t !== find(o)); return cb(null, '', 204, {}) }
+      if (o.method === 'PATCH') {
+        assert.deepEqual(o.query, { active: true })
+        for (const t of v.tracks) if (t.language === find(o).language && t.type === find(o).type) t.active = t === find(o)
+        return cb(null, {}, 200, {})
+      }
+      if (o.method === 'PUT') { v.tracks.find((t) => t.link === `https://${o.hostname}/${o.path}`).contents = o.body; return cb(null, {}, 200, {}) }
+      const made = track(v.next++, { active: true, ...o.query, link: `https://captions.cloud.vimeo.com/${v.next}` })
+      v.tracks.push(made)
+      cb(null, { ...made }, 201, {})
     },
-    replace (f, uri, p, done) { v.sent.push('replace'); done(uri) },
-    upload (f, p, done) { v.sent.push('upload'); done('/videos/2') }
+    replace (f, uri, p, done, progress, failed) { v.sent.push(`replace ${uri} with ${f}`); v.upload ? v.upload(() => done(uri), failed) : done(uri) },
+    upload (f, p, done, progress, failed) { v.sent.push('upload'); v.upload ? v.upload(() => done('/videos/2'), failed) : done('/videos/2') }
   }
   v.tools = makeTools(new VimeoClient({ accessToken: 't' }, () => api), { retries: 1, backoffMs: 0 })
+  v.seen = () => v.tracks.filter((t) => t.active).map((t) => t.uri.split('/').pop())
   return v
 }
 
-test('empty captions never delete the captions that are there', async () => {
-  for (const contents of ['', '  \n', undefined]) {
+test('text that is not captions never touches the captions that are there', async () => {
+  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>']) {
     const v = vimeo()
     const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents })
     assert.equal(r.error.code, 'invalid_input')
-    assert.equal(v.tracks.length, 1)
+    assert.deepEqual(v.sent, [])
   }
 })
 
-test('a caption upload that fails after the old track went says that the video has none', async () => {
-  const r = await vimeo({ fail: { POST: 503 } }).tools.vimeo_upsert_texttrack({ ...captions, contents: 'WEBVTT' })
-  assert.equal(r.ok, false)
-  assert.match(r.error.message, /old en captions were deleted.*has none now/)
-  const untouched = await vimeo({ fail: { DELETE: 503 } }).tools.vimeo_upsert_texttrack({ ...captions, contents: 'WEBVTT' })
-  assert.doesNotMatch(untouched.error.message, /were deleted/)
+test('new captions take over from the old ones, with their name', async () => {
+  const v = vimeo()
+  const r = await v.tools.vimeo_upsert_texttrack(captions)
+  assert.deepEqual(r.data, { action: 'replace', trackUri: '/videos/1/texttracks/10', httpStatus: 200 })
+  assert.deepEqual(v.tracks.map((t) => [t.uri, t.name, t.active, t.contents]), [['/videos/1/texttracks/10', 'Track 9', true, CUES]])
 })
 
-test('a caption upload that works on the second try still says that it replaced the old one', async () => {
-  const fail = { POST: 503 }
-  const v = vimeo({ fail, onFail: () => { delete fail.POST } })
-  const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents: 'WEBVTT' })
-  assert.deepEqual([r.ok, r.data?.action], [true, 'replace'])
+test('whatever fails on the way, the old captions are still there and showing', async () => {
+  for (const [method, state] of [['POST', null], ['PUT', /track \/videos\/1\/texttracks\/10 is empty, and the old one \(\/videos\/1\/texttracks\/9\) is still there/], ['PATCH', /may not be showing/]]) {
+    const v = vimeo({ fail: { [method]: [503, 503] } })
+    const r = await v.tools.vimeo_upsert_texttrack(captions)
+    assert.equal(r.ok, false, method)
+    assert.deepEqual(v.seen(), ['9'], method)
+    if (state) assert.match(r.error.message, state)
+  }
 })
 
-test('a missing or empty file is refused before Vimeo is told of a new version', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'vimeo-'))
-  writeFileSync(join(dir, 'empty.mp4'), '')
-  for (const filePath of [join(dir, 'no.mp4'), join(dir, 'empty.mp4'), dir]) {
+test('a second try never makes a second track or removes another one', async () => {
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const v = vimeo({ tracks: [track(9), track(8, { name: 'English (SDH)', active: false })], fail: { [method]: [503] } })
+    const r = await v.tools.vimeo_upsert_texttrack(captions)
+    assert.deepEqual([r.ok, r.data?.action], [true, 'replace'], method)
+    assert.deepEqual(v.tracks.map((t) => t.uri.split('/').pop()).sort(), ['10', '8'], method)
+    assert.deepEqual(v.seen(), ['10'], method)
+  }
+  for (const method of ['PUT', 'PATCH', 'DELETE']) {
+    const v = vimeo({ lost: { [method]: [503] } })
+    assert.equal((await v.tools.vimeo_upsert_texttrack(captions)).ok, true, method)
+    assert.deepEqual([v.tracks.length, v.seen()], [1, ['10']], method)
+    assert.equal(v.sent.filter((s) => s.startsWith('PUT')).length, method === 'PUT' ? 2 : 1)
+  }
+})
+
+test('an old track that Vimeo will not remove is hidden, and the result says so', async () => {
+  const v = vimeo({ fail: { DELETE: [403] } })
+  const r = await v.tools.vimeo_upsert_texttrack(captions)
+  assert.equal(r.ok, true)
+  assert.match(r.data.note, /are showing\. The old track \/videos\/1\/texttracks\/9 is hidden and still on the video.*busy/)
+  assert.deepEqual(v.seen(), ['10'])
+})
+
+test('captions that were hidden stay hidden, and the result says so', async () => {
+  const v = vimeo({ tracks: [track(9, { active: false })] })
+  assert.match((await v.tools.vimeo_upsert_texttrack(captions)).data.note, /hidden too/)
+  assert.deepEqual(v.seen(), [])
+})
+
+test('a delete that worked, but answered 503, is not reported as failed', async () => {
+  const v = vimeo({ fail: { DELETE: [503, 404] } })
+  assert.equal((await v.tools.vimeo_delete_texttrack({ trackUri: track(9).uri })).ok, true)
+  const gone = vimeo({ fail: { DELETE: [404] } })
+  assert.equal((await gone.tools.vimeo_delete_texttrack({ trackUri: track(9).uri })).error.code, 'not_found')
+})
+
+test('an answer that never comes, a redirect and an odd list are errors', async () => {
+  const client = (request, more) => new VimeoClient({ accessToken: 't', ...more }, () => ({ request }))
+  await assert.rejects(client(() => {}, { timeoutMs: 5 }).updateMetadata('1', { name: 'x' }), /not known whether this was done/)
+  await assert.rejects(client((o, cb) => cb(null, {}, 302, {})).updateMetadata('1', { name: 'x' }), /HTTP 302/)
+  await assert.rejects(client((o, cb) => cb(null, {}, 200, {})).listTextTracks('1'), /gave no list/)
+  let asked
+  await client((o, cb) => { asked = o.path; cb(null, {}, 200, {}) }).getVideo('1')
+  assert.match(asked, /\blanguage\b/) // the skills choose captions or subtitles by it
+  const stored = client((o, cb) => cb(new SyntaxError('Unexpected token O'), 'OK', 200, {}))
+  assert.equal(await stored.uploadTextTrackFile('https://captions.cloud.vimeo.com/x', CUES), 200)
+})
+
+test('a long list is read to its end, because a hidden track would be made twice', async () => {
+  const pages = { '/videos/1/texttracks?per_page=100': { data: [{ uri: 'a' }], paging: { next: '/x' } }, '/videos/1/texttracks?per_page=100&page=2': { data: [{ uri: 'b' }], paging: { next: null } } }
+  const client = new VimeoClient({ accessToken: 't' }, () => ({ request: (o, cb) => cb(null, pages[o.path], 200, {}) }))
+  assert.deepEqual((await client.listTextTracks('1')).map((t) => t.uri), ['a', 'b'])
+})
+
+test('a file that cannot be used is refused before Vimeo is told of a new version', async () => {
+  const dir = folder()
+  const file = (name, text = 'video') => { writeFileSync(join(dir, name), text); return join(dir, name) }
+  const bad = [join(dir, 'no.mp4'), file('empty.mp4', ''), dir, 'lesson.mp4', file('notes.txt')]
+  if (process.platform !== 'win32') { // no file modes there, and a link needs admin rights
+    chmodSync(file('locked.mp4'), 0); bad.push(join(dir, 'locked.mp4'))
+    symlinkSync(file('id_ed25519'), join(dir, 'link.mp4')); bad.push(join(dir, 'link.mp4'))
+  }
+  file('here.mp4'); const home = process.cwd()
+  process.chdir(dir)
+  try { assert.equal((await vimeo().tools.vimeo_replace_source({ videoUri: '/videos/1', filePath: 'here.mp4' })).error?.code, 'invalid_input') } finally { process.chdir(home) }
+  for (const filePath of bad) {
     const v = vimeo()
     for (const r of [await v.tools.vimeo_replace_source({ videoUri: '/videos/1', filePath }), await v.tools.vimeo_upload_video({ filePath, name: 'x' })]) {
-      assert.equal(r.error.code, 'invalid_input')
+      assert.equal(r.error.code, 'invalid_input', filePath)
     }
     assert.deepEqual(v.sent, [])
   }
+})
+
+test('a replace is sent once, to the right video, and says when it failed or the file changed', async () => {
+  const filePath = join(folder(), 'lesson.mp4'); writeFileSync(filePath, 'video')
+  const v = vimeo(); const args = { videoUri: '/videos/1', filePath }
+  assert.equal((await v.tools.vimeo_replace_source(args)).ok, true)
+  assert.deepEqual(v.sent, [`replace /videos/1 with ${filePath}`])
+  v.upload = (done, failed) => failed('Unable to initiate an upload. [Error: {"error":"You must provide a valid authenticated access token."}]')
+  assert.equal((await v.tools.vimeo_replace_source(args)).error.code, 'auth_scope')
+  v.upload = (done, failed) => failed('Unable to initiate an upload. [Error: {"error":"This video is locked."}]')
+  assert.equal((await v.tools.vimeo_replace_source(args)).error.code, 'unknown')
+  v.upload = (done, failed) => failed(new Error('tus: failed to upload chunk'))
+  assert.equal((await v.tools.vimeo_replace_source(args)).error.code, 'upload_interrupted')
+  assert.equal(v.sent.length, 4)
+  v.upload = (done) => { writeFileSync(filePath, 'a longer video'); done() }
+  for (const r of [await v.tools.vimeo_replace_source(args), await v.tools.vimeo_upload_video({ filePath, name: 'x' })]) assert.match(r.error?.message ?? '', /changed during the upload/)
 })
 
 test('an argument that a tool does not know is refused, not ignored', async () => {
   const v = vimeo()
   const wrong = await callTool(v.tools, 'vimeo_update_video_metadata', { videoId: '1', title: 'New' })
   assert.equal(wrong.isError, true)
-  assert.match(wrong.content[0].text, /title.*videoId, name, description/)
+  const { ok, error } = JSON.parse(wrong.content[0].text)
+  assert.deepEqual([ok, error.code], [false, 'invalid_input'])
+  assert.match(error.message, /title.*videoId, name, description/)
+  assert.equal((await callTool(v.tools, 'vimeo_upsert_texttrack', { ...captions, language: null })).isError, true)
+  assert.equal((await callTool(vimeo({ fail: { GET: [404] } }).tools, 'vimeo_list_texttracks', { videoId: '1' })).isError, true)
   const missing = await callTool(v.tools, 'vimeo_replace_source', { videoUri: '/videos/1' })
   assert.match(missing.content[0].text, /filePath is required/)
   assert.equal((await v.tools.vimeo_update_video_metadata({ videoId: '1' })).error.code, 'invalid_input')
   assert.deepEqual(v.sent, [])
 })
 
-test('a list that Vimeo cut short is an error, because a hidden track would be made twice', async () => {
-  const short = { request: (o, cb) => { assert.match(o.path, /per_page=100/); cb(null, { data: [{ uri: 'a' }], total: 2 }, 200, {}) } }
-  const client = new VimeoClient({ accessToken: 't' }, () => short)
-  await assert.rejects(client.listTextTracks('1'), /1 of 2/)
-  await assert.rejects(client.listVersions('1'), /1 of 2/)
-})
-
-test('the launcher passes signals on, and does not report a killed server as a clean end', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'vimeo-'))
+test('the launcher does not report a killed server as a clean end, and leaves a running upload alone', async () => {
+  const dir = folder()
   mkdirSync(join(dir, 'vimeo-mcp')); writeFileSync(join(dir, 'vimeo-mcp', 'index.js'), '')
-  const child = new EventEmitter(); const killed = []; const exits = []; let signal
-  child.kill = (s) => killed.push(s)
-  await main({
-    env: { VIMEO_MCP_DATA: dir, VIMEO_ACCESS_TOKEN: 't' }, spawn: () => child, stderrWrite () {}, exit: (c) => exits.push(c), onSignal: (f) => { signal = f }
-  })
-  signal('SIGTERM')
+  const child = new EventEmitter(); const exits = []; const before = process.listenerCount('SIGTERM')
+  await main({ env: { VIMEO_MCP_DATA: dir, VIMEO_ACCESS_TOKEN: 't' }, spawn: () => child, stderrWrite () {}, exit: (c) => exits.push(c) })
+  assert.equal(process.listenerCount('SIGTERM'), before)
   child.emit('exit', null, 'SIGKILL')
-  assert.deepEqual([killed, exits], [['SIGTERM'], [137]])
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']; const before = signals.map((s) => process.listeners(s))
-  await main({ env: { VIMEO_MCP_DATA: dir, VIMEO_ACCESS_TOKEN: 't' }, spawn: () => child, stderrWrite () {}, exit () {} })
-  signals.forEach((s, i) => {
-    const added = process.listeners(s).filter((f) => !before[i].includes(f))
-    assert.equal(added.length, 1, s)
-    process.off(s, added[0])
-  })
+  assert.deepEqual(exits, [137])
 })
 
 test('the install hook lets one session install at a time', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'vimeo-')); const bin = join(dir, 'bin'); const lock = join(dir, 'data', '.install.lock')
+  const dir = folder(); const bin = join(dir, 'bin'); const lock = join(dir, 'data', '.install.lock')
   mkdirSync(bin); mkdirSync(lock, { recursive: true })
   writeFileSync(join(bin, 'npm'), `#!/bin/sh\nmkdir -p node_modules\necho ran >> "${dir}/npm.log"\n`); chmodSync(join(bin, 'npm'), 0o755)
-  const run = () => spawnSync('bash', [join(root, 'scripts', 'install-deps.sh')], { env: { PATH: `${bin}:${process.env.PATH}`, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: join(dir, 'data') } }).status
-  assert.equal(run(), 0)
+  const run = () => spawnSync('bash', [join(root, 'scripts', 'install-deps.sh')], { env: { PATH: `${bin}:${process.env.PATH}`, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: join(dir, 'data') }, encoding: 'utf8' })
+  const waiting = run()
+  assert.equal(waiting.status, 0)
+  assert.match(waiting.stderr, /another session is installing/)
   assert.equal(existsSync(join(dir, 'npm.log')), false)
   const old = new Date(Date.now() - 11 * 60 * 1000)
   utimesSync(lock, old, old) // left by a session that was killed
-  assert.equal(run(), 0)
+  assert.equal(run().status, 0)
   assert.equal(existsSync(join(dir, 'npm.log')), true)
   assert.equal(existsSync(lock), false)
+  if (process.platform === 'win32') return // ps differs there
+  rmSync(join(dir, 'npm.log')); rmSync(join(dir, 'data'), { recursive: true })
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir -p node_modules\nkill -9 $(ps -o ppid= -p $PPID) $PPID\n')
+  assert.equal(run().status, null) // killed in the middle of npm
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nmkdir -p node_modules\necho ran >> "${dir}/npm.log"\n`)
+  utimesSync(lock, old, old)
+  assert.equal(run().status, 0)
+  assert.equal(readFileSync(join(dir, 'npm.log'), 'utf8'), 'ran\n', 'a killed install is done again')
+  assert.equal(existsSync(lock), false)
+  run()
+  assert.equal(readFileSync(join(dir, 'npm.log'), 'utf8'), 'ran\n', 'and a finished one is not')
 })

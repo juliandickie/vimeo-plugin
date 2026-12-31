@@ -31,9 +31,6 @@ export async function main (deps = {}) {
   const stderrWrite = deps.stderrWrite || ((s) => process.stderr.write(s))
   const exit = deps.exit || process.exit
   const nodePath = deps.execPath || process.execPath
-  const onSignal = deps.onSignal || ((handler) => {
-    for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => handler(s))
-  })
 
   const dataDir = env.VIMEO_MCP_DATA
   if (!dataDir) {
@@ -82,7 +79,8 @@ export async function main (deps = {}) {
     exit(1)
   })
 
-  onSignal((signal) => child.kill(signal))
+  // Signals are not passed on. The server ends by itself when its stdin closes, after it has
+  // finished an upload, and a replace that is cut off leaves an unfinished version on a live video.
 
   // A killed server has no exit code. 0 would read as a clean end.
   child.on('exit', (code, signal) => {

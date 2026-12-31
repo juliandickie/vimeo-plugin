@@ -45,7 +45,7 @@ name, and the file contents (the raw VTT or SRT text).
 
    - successful upload - set status synced, content_hash to the new hash,
    last_synced_at to the current ISO 8601 timestamp, and the returned trackUri
-   in notes.
+   in notes. If the result has a note, add it to notes and tell the user.
 
    - failure - set status failed and write the error code and message into
    notes.

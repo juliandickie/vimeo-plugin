@@ -55,6 +55,20 @@ export function makeTools (client, opts = {}) {
 
   function run (fn) { return runWith(fn, retries) }
 
+  // A delete that worked can still answer 5xx, and the next try then finds nothing there.
+  function removeTrack (trackUri) {
+    let tried = false
+    return run(async () => {
+      try {
+        return await client.deleteTextTrack(trackUri)
+      } catch (err) {
+        if (tried && err.statusCode === 404) return 204
+        tried = true
+        throw err
+      }
+    })
+  }
+
   return {
     vimeo_whoami: () => run(() => client.whoami()),
 
@@ -67,47 +81,55 @@ export function makeTools (client, opts = {}) {
     vimeo_update_video_metadata: ({ videoId, name, description }) =>
       run(() => client.updateMetadata(videoId, { name, description })),
 
-    vimeo_delete_texttrack: ({ trackUri }) =>
-      run(() => client.deleteTextTrack(trackUri)),
+    vimeo_delete_texttrack: ({ trackUri }) => removeTrack(trackUri),
 
     vimeo_upsert_texttrack: async ({ videoId, type, language, name, contents }) => {
-      // Checked first, because the old track is deleted before the new one is uploaded.
-      if (typeof contents !== 'string' || contents.trim() === '') {
-        return fail(Object.assign(new Error('empty caption contents - nothing was changed'), { statusCode: 400 }))
+      // VTT and SRT both hold "-->" on every cue. A file path or a sign-in page does not.
+      if (typeof contents !== 'string' || !contents.includes('-->')) {
+        return fail(Object.assign(new Error('contents holds no captions (no -->) - nothing was changed'), { statusCode: 400 }))
       }
-      let deleted = false
+      // The old track stays, and stays visible, until the new one is up. Every finished step is kept
+      // between tries, so a second try never makes a second track or removes another one.
+      let plan, created, httpStatus, shown
       const result = await run(async () => {
-        const existing = await client.listTextTracks(videoId)
-        const plan = planTextTrackUpsert(existing, { type, language })
-        // Delete-before-create: if create fails after this delete, the track is
-        // absent until the caller retries. Intentional - the workflow skill is
-        // idempotent and re-runs failed rows (a re-run sees no existing track
-        // and just creates), so no in-tool rollback is needed.
-        if (plan.action === 'replace') {
-          await client.deleteTextTrack(plan.existingUri)
-          deleted = true
-        }
-        const created = await client.createTextTrack(videoId, { type, language, name })
-        if (!created || typeof created.link !== 'string') {
+        plan ??= planTextTrackUpsert(await client.listTextTracks(videoId), { type, language })
+        const { old } = plan
+        created ??= await client.createTextTrack(videoId, { type, language, name: name ?? old?.name, active: old ? false : undefined })
+        if (typeof created?.link !== 'string') {
           throw Object.assign(new Error('texttrack create response missing upload link'), { statusCode: 400 })
         }
-        const code = await client.uploadTextTrackFile(created.link, contents)
-        if (typeof code !== 'number' || code < 200 || code >= 300) {
-          throw Object.assign(
-            new Error(`texttrack upload returned HTTP ${code}`),
-            { statusCode: code }
-          )
+        if (!httpStatus) {
+          const code = await client.uploadTextTrackFile(created.link, contents)
+          if (typeof code !== 'number' || code < 200 || code >= 300) {
+            throw Object.assign(new Error(`texttrack upload returned HTTP ${code}`), { statusCode: code })
+          }
+          httpStatus = code
         }
-        return { action: deleted ? 'replace' : plan.action, trackUri: created.uri, httpStatus: code }
+        if (old && old.active !== false && !shown) {
+          await client.showTextTrack(created.uri)
+          shown = true
+        }
+        return { action: plan.action, trackUri: created.uri, httpStatus }
       })
-      if (!result.ok && deleted) {
-        result.error = { ...result.error, message: `${result.error.message} - the old ${language} ${type} were deleted and the video has none now, so run this again` }
+      if (!result.ok) {
+        if (created) {
+          const state = httpStatus ? 'is uploaded but may not be showing' : 'is empty'
+          result.error = { ...result.error, message: `${result.error.message} - the new track ${created.uri} ${state}${plan.old ? `, and the old one (${plan.old.uri}) is still there` : ''}, so check the tracks` }
+        }
+        return result
+      }
+      if (plan.old) {
+        const removed = await removeTrack(plan.old.uri)
+        if (plan.old.active === false) result.data.note = 'The old track was hidden, so the new one is hidden too.'
+        if (!removed.ok) {
+          result.data.note = `${result.data.note ?? `The new ${type} are showing.`} The old track ${plan.old.uri} is hidden and still on the video, because it could not be removed: ${removed.error.message}`
+        }
       }
       return result
     },
 
     vimeo_replace_source: ({ videoUri, filePath }) =>
-      run(() => client.replaceSource(filePath, videoUri)),
+      runWith(() => client.replaceSource(filePath, videoUri), 0), // a second try would start a second version
 
     vimeo_upload_video: ({ filePath, name, description }) =>
       runWith(async () => {

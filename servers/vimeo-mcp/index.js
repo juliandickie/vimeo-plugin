@@ -16,7 +16,7 @@ const TOOL_SCHEMAS = [
   { name: 'vimeo_list_texttracks', description: 'List text tracks for a video.', inputSchema: { type: 'object', properties: { videoId: { type: 'string' } }, required: ['videoId'] } },
   { name: 'vimeo_update_video_metadata', description: 'Update title and description on a video.', inputSchema: { type: 'object', properties: { videoId: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' } }, required: ['videoId'] } },
   { name: 'vimeo_delete_texttrack', description: 'Delete a text track by its uri.', inputSchema: { type: 'object', properties: { trackUri: { type: 'string' } }, required: ['trackUri'] } },
-  { name: 'vimeo_upsert_texttrack', description: 'Create or replace the text track for a language and upload its contents.', inputSchema: { type: 'object', properties: { videoId: { type: 'string' }, type: { type: 'string' }, language: { type: 'string' }, name: { type: 'string' }, contents: { type: 'string' } }, required: ['videoId', 'type', 'language', 'contents'] } },
+  { name: 'vimeo_upsert_texttrack', description: 'Create or replace the text track for a language. contents is the text of the VTT or SRT file. The old track stays until the new one is up.', inputSchema: { type: 'object', properties: { videoId: { type: 'string' }, type: { type: 'string' }, language: { type: 'string' }, name: { type: 'string' }, contents: { type: 'string' } }, required: ['videoId', 'type', 'language', 'contents'] } },
   { name: 'vimeo_replace_source', description: 'Replace the source file of an existing video via a new version and resumable upload. Destructive.', inputSchema: { type: 'object', properties: { videoUri: { type: 'string' }, filePath: { type: 'string' } }, required: ['videoUri', 'filePath'] } },
   { name: 'vimeo_upload_video', description: 'Upload a brand new video from a local file via resumable tus. Returns the new video uri and videoId. Deliberately not auto-retried - re-check the manifest row before re-running so a timed-out-but-created upload is not duplicated.', inputSchema: { type: 'object', properties: { filePath: { type: 'string' }, name: { type: 'string' }, description: { type: 'string' } }, required: ['filePath', 'name'] } },
   { name: 'vimeo_move_to_folder', description: 'Place an existing video into a Vimeo folder (project) via PUT /me/projects/{folderId}/videos/{videoId}.', inputSchema: { type: 'object', properties: { videoId: { type: 'string' }, folderId: { type: 'string' } }, required: ['videoId', 'folderId'] } },
@@ -49,7 +49,7 @@ function argumentProblem (name, args) {
   if (!properties) return null
   const unknown = Object.keys(args).filter((k) => !Object.hasOwn(properties, k))
   if (unknown.length) return `${name} does not take ${unknown.join(', ')}. It takes: ${Object.keys(properties).join(', ') || 'nothing'}`
-  const missing = required.filter((k) => args[k] === undefined)
+  const missing = required.filter((k) => args[k] == null)
   return missing.length ? `${missing.join(', ')} is required for ${name}` : null
 }
 
@@ -63,7 +63,7 @@ export async function callTool (tools, name, args) {
     return { content: [{ type: 'text', text: `Unknown tool ${name}` }], isError: true }
   }
   const problem = argumentProblem(name, args || {})
-  if (problem) return { content: [{ type: 'text', text: problem }], isError: true }
+  if (problem) return { content: [{ type: 'text', text: JSON.stringify({ ok: false, error: { code: 'invalid_input', status: null, message: problem } }) }], isError: true }
   const result = await handler(args || {})
   return {
     content: [{ type: 'text', text: JSON.stringify(result) }],

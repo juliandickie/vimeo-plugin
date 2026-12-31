@@ -1,9 +1,14 @@
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fileURLToPath } from 'node:url'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { VimeoClient } from '../lib/vimeo-client.js'
 
-const MP4 = fileURLToPath(import.meta.url) // any file with something in it
+const dir = mkdtempSync(join(tmpdir(), 'vimeo-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+const MP4 = join(dir, 'new.mp4')
+writeFileSync(MP4, 'video')
 
 function fakeFactory (recorder) {
   return () => ({

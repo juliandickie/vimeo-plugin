@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { makeTools } from '../lib/tools.js'
 import { VimeoClient } from '../lib/vimeo-client.js'
 
+const CUES = 'WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n'
+
 function stubClient (overrides = {}) {
   return Object.assign({
     whoami: async () => ({ uri: '/users/1', name: 'iDD' }),
@@ -11,6 +13,7 @@ function stubClient (overrides = {}) {
     createTextTrack: async () => ({ uri: '/t/10', link: 'https://captions.cloud.vimeo.com/x' }),
     uploadTextTrackFile: async () => 200,
     deleteTextTrack: async () => 204,
+    showTextTrack: async () => ({}),
     updateMetadata: async (id, m) => ({ uri: `/videos/${id}`, name: m.name }),
     replaceSource: async () => '/videos/1',
     getUploadStatus: async () => ({ upload: { status: 'complete' }, transcode: { status: 'complete' } }),
@@ -31,13 +34,14 @@ test('vimeo_upsert_texttrack replaces when language exists', async () => {
   const tools = makeTools(stubClient({
     deleteTextTrack: async (uri) => { calls.push(['delete', uri]); return 204 },
     createTextTrack: async () => { calls.push(['create']); return { uri: '/t/11', link: 'https://captions.cloud.vimeo.com/y' } },
-    uploadTextTrackFile: async () => { calls.push(['put']); return 200 }
+    uploadTextTrackFile: async () => { calls.push(['put']); return 200 },
+    showTextTrack: async () => { calls.push(['show']) }
   }))
   const r = await tools.vimeo_upsert_texttrack({
-    videoId: '1', type: 'captions', language: 'es', contents: 'WEBVTT'
+    videoId: '1', type: 'captions', language: 'es', contents: CUES
   })
   assert.equal(r.ok, true)
-  assert.deepEqual(calls.map(c => c[0]), ['delete', 'create', 'put'])
+  assert.deepEqual(calls.map(c => c[0]), ['create', 'put', 'show', 'delete'])
 })
 
 test('vimeo_upsert_texttrack creates when language absent', async () => {
@@ -46,10 +50,11 @@ test('vimeo_upsert_texttrack creates when language absent', async () => {
     listTextTracks: async () => [],
     deleteTextTrack: async () => { calls.push(['delete']); return 204 },
     createTextTrack: async () => { calls.push(['create']); return { uri: '/t/11', link: 'https://captions.cloud.vimeo.com/y' } },
-    uploadTextTrackFile: async () => { calls.push(['put']); return 200 }
+    uploadTextTrackFile: async () => { calls.push(['put']); return 200 },
+    showTextTrack: async () => { calls.push(['show']) }
   }))
   const r = await tools.vimeo_upsert_texttrack({
-    videoId: '1', type: 'captions', language: 'fr', contents: 'WEBVTT'
+    videoId: '1', type: 'captions', language: 'fr', contents: CUES
   })
   assert.equal(r.ok, true)
   assert.deepEqual(calls.map(c => c[0]), ['create', 'put'])
@@ -78,7 +83,7 @@ test('vimeo_upsert_texttrack returns invalid_input when createTextTrack response
     createTextTrack: async () => ({ uri: '/t/11' })
   }), { retries: 0 })
   const r = await tools.vimeo_upsert_texttrack({
-    videoId: '1', type: 'captions', language: 'fr', contents: 'WEBVTT'
+    videoId: '1', type: 'captions', language: 'fr', contents: CUES
   })
   assert.equal(r.ok, false)
   assert.equal(r.error.code, 'invalid_input')
@@ -100,7 +105,7 @@ test('vimeo_upsert_texttrack fails with transient when uploadTextTrackFile resol
     uploadTextTrackFile: async () => 503
   }), { retries: 0, backoffMs: 0 })
   const r = await tools.vimeo_upsert_texttrack({
-    videoId: '1', type: 'captions', language: 'fr', contents: 'WEBVTT'
+    videoId: '1', type: 'captions', language: 'fr', contents: CUES
   })
   assert.equal(r.ok, false)
   assert.equal(r.error.code, 'transient')
@@ -113,7 +118,7 @@ test('vimeo_upsert_texttrack fails with invalid_input when uploadTextTrackFile r
     uploadTextTrackFile: async () => 422
   }), { retries: 0, backoffMs: 0 })
   const r = await tools.vimeo_upsert_texttrack({
-    videoId: '1', type: 'captions', language: 'fr', contents: 'WEBVTT'
+    videoId: '1', type: 'captions', language: 'fr', contents: CUES
   })
   assert.equal(r.ok, false)
   assert.equal(r.error.code, 'invalid_input')
@@ -126,7 +131,7 @@ test('vimeo_upsert_texttrack succeeds and reports httpStatus 200 when uploadText
     uploadTextTrackFile: async () => 200
   }), { retries: 0, backoffMs: 0 })
   const r = await tools.vimeo_upsert_texttrack({
-    videoId: '1', type: 'captions', language: 'fr', contents: 'WEBVTT'
+    videoId: '1', type: 'captions', language: 'fr', contents: CUES
   })
   assert.equal(r.ok, true)
   assert.equal(r.data.httpStatus, 200)

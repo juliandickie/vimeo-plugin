@@ -2,16 +2,25 @@
 
 ## Unreleased
 
-- `vimeo_upsert_texttrack` checks the captions before it deletes the old ones. Empty
-  contents used to delete the live captions and then fail. When an upload fails after the
-  old track went, the error now says that the video has no captions.
-- `vimeo_replace_source` and `vimeo_upload_video` refuse a missing or empty file before
-  Vimeo is told of a new version.
+- `vimeo_upsert_texttrack` puts the new captions up before it takes the old ones away. It used
+  to delete first, so any failure after that left the video with no captions, and a second try
+  could delete another track of the same language and report success. The new track is made
+  hidden, filled, shown, and only then is the old one removed. It keeps the old name. If Vimeo
+  will not remove the old track, the result says so in `note`, and the new captions are live.
+- `vimeo_upsert_texttrack` refuses text that holds no captions, such as a file path or a
+  sign-in page. That used to replace live captions with a success message.
+- `vimeo_replace_source` and `vimeo_upload_video` take only a full path to a video file that
+  can be read. An unreadable file crashed the server and left an unfinished version on the
+  live video, and a relative path could name another file. A file that changes during the
+  upload is an error.
+- `vimeo_get_video` returns `language`, which the skills use to choose captions or subtitles.
+- A refused upload says why, and is no longer called `upload_interrupted`. A redirect, or no
+  answer within a minute, is an error.
 - A tool refuses an argument that it does not know, and a missing one. A title sent as
   `title` in place of `name` used to change nothing and report success.
-- Text tracks and versions are read 100 at a time, and a list that is cut short is an error.
-- The launcher passes signals on to the server, and no longer reports a killed server as a
-  clean end. Two sessions no longer install into the same folder at once.
+- Text tracks and versions are read to the end of the list, and not only the first 25.
+- The launcher no longer reports a killed server as a clean end. Two sessions no longer install
+  into the same folder at once, and an install that was killed is done again.
 
 ## 0.2.2
 
