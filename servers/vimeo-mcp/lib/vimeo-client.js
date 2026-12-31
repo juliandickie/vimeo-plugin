@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -21,6 +22,11 @@ function assertLocalFilePath (value) {
       new Error('filePath must be a non-empty local file path'),
       { statusCode: 400 }
     )
+  }
+  // Checked here, because the library makes the new version before it reads the file.
+  const file = statSync(value, { throwIfNoEntry: false })
+  if (!file?.isFile() || file.size === 0) {
+    throw Object.assign(new Error(`filePath is not a file with anything in it: ${value}`), { statusCode: 400 })
   }
 }
 
@@ -58,6 +64,16 @@ export class VimeoClient {
     })
   }
 
+  // Vimeo gives 25 records a page unless asked for more.
+  async _list (path) {
+    const res = await this._request({ path, method: 'GET' })
+    const data = (res.body && res.body.data) || []
+    if (res.body && res.body.total > data.length) {
+      throw new Error(`Vimeo gave ${data.length} of ${res.body.total} records for ${path}, so the list is not complete`)
+    }
+    return data
+  }
+
   async whoami () {
     const res = await this._request({ path: '/me?fields=uri,name', method: 'GET' })
     return res.body
@@ -74,17 +90,12 @@ export class VimeoClient {
 
   async listVersions (videoId) {
     assertDigitsOnlyId(videoId, 'videoId')
-    const res = await this._request({
-      path: `/videos/${videoId}/versions?fields=uri,filename,created_time,filesize`,
-      method: 'GET'
-    })
-    return (res.body && res.body.data) || []
+    return this._list(`/videos/${videoId}/versions?fields=uri,filename,created_time,filesize&per_page=100`)
   }
 
   async listTextTracks (videoId) {
     assertDigitsOnlyId(videoId, 'videoId')
-    const res = await this._request({ path: `/videos/${videoId}/texttracks`, method: 'GET' })
-    return (res.body && res.body.data) || []
+    return this._list(`/videos/${videoId}/texttracks?per_page=100`)
   }
 
   async createTextTrack (videoId, { type, language, name }) {
@@ -127,6 +138,9 @@ export class VimeoClient {
     const query = {}
     if (name !== undefined) query.name = name
     if (description !== undefined) query.description = description
+    if (Object.keys(query).length === 0) {
+      throw Object.assign(new Error('give a name or a description to change'), { statusCode: 400 })
+    }
     const res = await this._request({ path: `/videos/${videoId}`, method: 'PATCH', query })
     return res.body
   }

@@ -10,6 +10,13 @@ DEST="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/vimeo}/vimeo-mcp"
 
 mkdir -p "$DEST/lib"
 
+# Two sessions that start together must not install into the same folder. A lock older
+# than ten minutes was left by a session that was killed.
+LOCK="${DEST%/vimeo-mcp}/.install.lock"
+if [ -n "$(find "$LOCK" -prune -mmin +10 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null || true; fi
+mkdir "$LOCK" 2>/dev/null || exit 0
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+
 # Always sync the runtime source (not node_modules, not tests) so a plugin
 # update is reflected on the next session start.
 cp "$SRC/index.js" "$DEST/index.js"

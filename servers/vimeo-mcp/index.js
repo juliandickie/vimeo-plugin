@@ -42,6 +42,17 @@ export function buildServer (config, clientFactory) {
   return { server, toolNames: TOOL_SCHEMAS.map((t) => t.name) }
 }
 
+// The SDK does not check arguments against the schema. Without this, a title sent
+// as `title` in place of `name` changes nothing and reports success.
+function argumentProblem (name, args) {
+  const { properties, required = [] } = TOOL_SCHEMAS.find((t) => t.name === name)?.inputSchema ?? {}
+  if (!properties) return null
+  const unknown = Object.keys(args).filter((k) => !Object.hasOwn(properties, k))
+  if (unknown.length) return `${name} does not take ${unknown.join(', ')}. It takes: ${Object.keys(properties).join(', ') || 'nothing'}`
+  const missing = required.filter((k) => args[k] === undefined)
+  return missing.length ? `${missing.join(', ')} is required for ${name}` : null
+}
+
 // Pure dispatch. Exported for direct unit testing. The own-property +
 // typeof-function guard prevents an inherited name like __proto__ or
 // constructor (which arrives from untrusted MCP request params) from
@@ -51,6 +62,8 @@ export async function callTool (tools, name, args) {
   if (typeof handler !== 'function') {
     return { content: [{ type: 'text', text: `Unknown tool ${name}` }], isError: true }
   }
+  const problem = argumentProblem(name, args || {})
+  if (problem) return { content: [{ type: 'text', text: problem }], isError: true }
   const result = await handler(args || {})
   return {
     content: [{ type: 'text', text: JSON.stringify(result) }],

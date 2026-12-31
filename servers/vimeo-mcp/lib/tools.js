@@ -70,8 +70,13 @@ export function makeTools (client, opts = {}) {
     vimeo_delete_texttrack: ({ trackUri }) =>
       run(() => client.deleteTextTrack(trackUri)),
 
-    vimeo_upsert_texttrack: ({ videoId, type, language, name, contents }) =>
-      run(async () => {
+    vimeo_upsert_texttrack: async ({ videoId, type, language, name, contents }) => {
+      // Checked first, because the old track is deleted before the new one is uploaded.
+      if (typeof contents !== 'string' || contents.trim() === '') {
+        return fail(Object.assign(new Error('empty caption contents - nothing was changed'), { statusCode: 400 }))
+      }
+      let deleted = false
+      const result = await run(async () => {
         const existing = await client.listTextTracks(videoId)
         const plan = planTextTrackUpsert(existing, { type, language })
         // Delete-before-create: if create fails after this delete, the track is
@@ -80,6 +85,7 @@ export function makeTools (client, opts = {}) {
         // and just creates), so no in-tool rollback is needed.
         if (plan.action === 'replace') {
           await client.deleteTextTrack(plan.existingUri)
+          deleted = true
         }
         const created = await client.createTextTrack(videoId, { type, language, name })
         if (!created || typeof created.link !== 'string') {
@@ -92,8 +98,13 @@ export function makeTools (client, opts = {}) {
             { statusCode: code }
           )
         }
-        return { action: plan.action, trackUri: created.uri, httpStatus: code }
-      }),
+        return { action: deleted ? 'replace' : plan.action, trackUri: created.uri, httpStatus: code }
+      })
+      if (!result.ok && deleted) {
+        result.error = { ...result.error, message: `${result.error.message} - the old ${language} ${type} were deleted and the video has none now, so run this again` }
+      }
+      return result
+    },
 
     vimeo_replace_source: ({ videoUri, filePath }) =>
       run(() => client.replaceSource(filePath, videoUri)),

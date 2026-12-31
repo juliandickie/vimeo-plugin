@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- `vimeo_upsert_texttrack` checks the captions before it deletes the old ones. Empty
+  contents used to delete the live captions and then fail. When an upload fails after the
+  old track went, the error now says that the video has no captions.
+- `vimeo_replace_source` and `vimeo_upload_video` refuse a missing or empty file before
+  Vimeo is told of a new version.
+- A tool refuses an argument that it does not know, and a missing one. A title sent as
+  `title` in place of `name` used to change nothing and report success.
+- Text tracks and versions are read 100 at a time, and a list that is cut short is an error.
+- The launcher passes signals on to the server, and no longer reports a killed server as a
+  clean end. Two sessions no longer install into the same folder at once.
+
 ## 0.2.2
 
 New optional userConfig field vimeo_op_account - the 1Password account
