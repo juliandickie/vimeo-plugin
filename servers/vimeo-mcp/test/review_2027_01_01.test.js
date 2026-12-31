@@ -62,7 +62,7 @@ test('text that is not captions never touches the captions that are there', asyn
 
 test('captions in either format are captions', async () => {
   for (const contents of ['1\n00:00:01,000 --> 00:00:02,000\nHi', '1\r\n00:00:01,000-->00:00:02,000\r\nHi', '\uFEFFWEBVTT\n\n00:01.000 --> 00:02.000\nHi',
-    'WEBVTT - Lesson 1\nKind: captions\n\nNOTE made by hand\n\nintro\n01:00:01.000 --> 01:00:02.000 line:0\nHi', '00:00:01,000 --> 00:00:02,000\nHi', '\n1\n00:00:01,5 --> 00:00:02,5\nHi']) {
+    'WEBVTT - Lesson 1\nKind: captions\n\nNOTE made by hand\n\nintro\n01:00:01.000 --> 01:00:02.000 line:0\nHi', '00:00:01,000 --> 00:00:02,000\nHi', '\n1\n00:00:01,5 --> 00:00:02,5\nHi', 'WEBVTT\r\r00:01.000 --> 00:02.000\rHi']) {
     assert.equal((await vimeo().tools.vimeo_upsert_texttrack({ ...captions, contents })).ok, true, contents)
   }
 })

@@ -86,7 +86,7 @@ export function makeTools (client, opts = {}) {
     vimeo_upsert_texttrack: async ({ videoId, type, language, name, contents }) => {
       // A VTT file starts with WEBVTT and an SRT file with its first cue, such as 00:01.000 --> 00:02.000. A web page
       // can hold such a line further on.
-      if (typeof contents !== 'string' || !/^\uFEFF?\s*(?:WEBVTT\b[\s\S]*?\n\s*|\d+\s*\n\s*)?(?:\d+:)?\d\d:\d\d(?:[.,]\d{1,3})?[ \t]*-->[ \t]*(?:\d+:)?\d\d:\d\d/.test(contents)) {
+      if (typeof contents !== 'string' || !/^\uFEFF?\s*(?:WEBVTT\b[\s\S]*?[\r\n]\s*|\d+\s*[\r\n]\s*)?(?:\d+:)?\d\d:\d\d(?:[.,]\d{1,3})?[ \t]*-->[ \t]*(?:\d+:)?\d\d:\d\d/.test(contents)) {
         return fail(Object.assign(new Error('contents does not start as a VTT or SRT file does - nothing was changed'), { statusCode: 400 }))
       }
       // The old track stays, and stays visible, until the new one is up. Every finished step is kept
