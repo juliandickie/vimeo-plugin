@@ -127,7 +127,10 @@ test('main propagates the child exit code and reports child spawn errors', async
   assert.ok(second.calls.stderr.some((s) => s.includes('failed to start server')))
 })
 
-test('findOp finds an executable op on PATH ahead of the fallback locations', () => {
+// These two use Mac paths and file modes. The Windows lookup has its own tests.
+const macOnly = { skip: process.platform === 'win32' }
+
+test('findOp finds an executable op on PATH ahead of the fallback locations', macOnly, () => {
   const dir = tempDir('vimeo-findop-')
   const opPath = join(dir, 'op')
   writeFileSync(opPath, '#!/bin/sh\n')
@@ -135,7 +138,7 @@ test('findOp finds an executable op on PATH ahead of the fallback locations', ()
   assert.equal(findOp({ PATH: dir }, { platform: 'darwin' }), opPath)
 })
 
-test('findOp returns null when nothing on PATH or the fallbacks is an executable file', () => {
+test('findOp returns null when nothing on PATH or the fallbacks is an executable file', macOnly, () => {
   const probed = []
   const statSync = (p) => { probed.push(p); throw new Error('ENOENT') }
   const r = findOp({ PATH: '/nowhere-a:/nowhere-b' }, { platform: 'darwin', statSync })
