@@ -15,12 +15,12 @@ const root = join(import.meta.dirname, '..', '..', '..')
 const captions = { videoId: '1', type: 'captions', language: 'en' }
 
 // A Vimeo that keeps its text tracks, and fails where it is told to.
-function vimeo ({ fail = {} } = {}) {
+function vimeo ({ fail = {}, onFail = () => {} } = {}) {
   const v = { tracks: [{ uri: '/videos/1/texttracks/9', language: 'en', type: 'captions' }], sent: [] }
   const api = {
     request (o, cb) {
       v.sent.push(`${o.method} ${o.path}`)
-      if (fail[o.method]) return cb(new Error('busy'), null, fail[o.method], {})
+      if (fail[o.method]) { const status = fail[o.method]; onFail(); return cb(new Error('busy'), null, status, {}) }
       if (o.method === 'GET') return cb(null, { data: v.tracks, total: v.tracks.length }, 200, {})
       if (o.method === 'DELETE') { v.tracks = []; return cb(null, '', 204, {}) }
       cb(null, { uri: '/videos/1/texttracks/10', link: 'https://captions.cloud.vimeo.com/x' }, 201, {})
@@ -49,6 +49,13 @@ test('a caption upload that fails after the old track went says that the video h
   assert.doesNotMatch(untouched.error.message, /were deleted/)
 })
 
+test('a caption upload that works on the second try still says that it replaced the old one', async () => {
+  const fail = { POST: 503 }
+  const v = vimeo({ fail, onFail: () => { delete fail.POST } })
+  const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents: 'WEBVTT' })
+  assert.deepEqual([r.ok, r.data?.action], [true, 'replace'])
+})
+
 test('a missing or empty file is refused before Vimeo is told of a new version', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'vimeo-'))
   writeFileSync(join(dir, 'empty.mp4'), '')
@@ -73,10 +80,10 @@ test('an argument that a tool does not know is refused, not ignored', async () =
 })
 
 test('a list that Vimeo cut short is an error, because a hidden track would be made twice', async () => {
-  const short = { request: (o, cb) => { assert.match(o.path, /per_page=100/); cb(null, { data: [{ uri: 'a' }], total: 120 }, 200, {}) } }
+  const short = { request: (o, cb) => { assert.match(o.path, /per_page=100/); cb(null, { data: [{ uri: 'a' }], total: 2 }, 200, {}) } }
   const client = new VimeoClient({ accessToken: 't' }, () => short)
-  await assert.rejects(client.listTextTracks('1'), /1 of 120/)
-  await assert.rejects(client.listVersions('1'), /1 of 120/)
+  await assert.rejects(client.listTextTracks('1'), /1 of 2/)
+  await assert.rejects(client.listVersions('1'), /1 of 2/)
 })
 
 test('the launcher passes signals on, and does not report a killed server as a clean end', async () => {
@@ -90,6 +97,13 @@ test('the launcher passes signals on, and does not report a killed server as a c
   signal('SIGTERM')
   child.emit('exit', null, 'SIGKILL')
   assert.deepEqual([killed, exits], [['SIGTERM'], [137]])
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']; const before = signals.map((s) => process.listeners(s))
+  await main({ env: { VIMEO_MCP_DATA: dir, VIMEO_ACCESS_TOKEN: 't' }, spawn: () => child, stderrWrite () {}, exit () {} })
+  signals.forEach((s, i) => {
+    const added = process.listeners(s).filter((f) => !before[i].includes(f))
+    assert.equal(added.length, 1, s)
+    process.off(s, added[0])
+  })
 })
 
 test('the install hook lets one session install at a time', () => {
@@ -99,7 +113,8 @@ test('the install hook lets one session install at a time', () => {
   const run = () => spawnSync('bash', [join(root, 'scripts', 'install-deps.sh')], { env: { PATH: `${bin}:${process.env.PATH}`, CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: join(dir, 'data') } }).status
   assert.equal(run(), 0)
   assert.equal(existsSync(join(dir, 'npm.log')), false)
-  utimesSync(lock, new Date(0), new Date(0)) // left by a session that was killed
+  const old = new Date(Date.now() - 11 * 60 * 1000)
+  utimesSync(lock, old, old) // left by a session that was killed
   assert.equal(run(), 0)
   assert.equal(existsSync(join(dir, 'npm.log')), true)
   assert.equal(existsSync(lock), false)
