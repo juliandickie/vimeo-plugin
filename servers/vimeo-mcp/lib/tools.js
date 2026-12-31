@@ -84,9 +84,10 @@ export function makeTools (client, opts = {}) {
     vimeo_delete_texttrack: ({ trackUri }) => removeTrack(trackUri),
 
     vimeo_upsert_texttrack: async ({ videoId, type, language, name, contents }) => {
-      // VTT and SRT both hold a line such as 00:01.000 --> 00:02.000 for every cue. A file path or a sign-in page does not.
-      if (typeof contents !== 'string' || !/\d[.,]\d{3}\s*-->\s*\d/.test(contents)) {
-        return fail(Object.assign(new Error('contents holds no captions (no line with two times and -->) - nothing was changed'), { statusCode: 400 }))
+      // A VTT file starts with WEBVTT and an SRT file with its first cue, such as 00:01.000 --> 00:02.000. A web page
+      // can hold such a line further on.
+      if (typeof contents !== 'string' || !/^\uFEFF?\s*(?:WEBVTT\b[\s\S]*?\n\s*|\d+\s*\n\s*)?(?:\d+:)?\d\d:\d\d(?:[.,]\d{1,3})?[ \t]*-->[ \t]*(?:\d+:)?\d\d:\d\d/.test(contents)) {
+        return fail(Object.assign(new Error('contents does not start as a VTT or SRT file does - nothing was changed'), { statusCode: 400 }))
       }
       // The old track stays, and stays visible, until the new one is up. Every finished step is kept
       // between tries, so a second try never makes a second track or removes another one.
@@ -100,7 +101,7 @@ export function makeTools (client, opts = {}) {
           throw Object.assign(new Error(`${err.message} - Vimeo may have made a new empty track, so check the tracks before you try again. No other track was changed`), { statusCode: err.statusCode, once: true })
         })
         if (typeof created?.link !== 'string') {
-          throw Object.assign(new Error('texttrack create response missing upload link'), { statusCode: 400 })
+          throw Object.assign(new Error(`texttrack create response missing upload link${created?.uri ? '' : ' - Vimeo may have made a new empty track, so check the tracks'}`), { statusCode: 400 })
         }
         if (!httpStatus) {
           const code = await client.uploadTextTrackFile(created.link, contents)
@@ -119,7 +120,7 @@ export function makeTools (client, opts = {}) {
         // A track that never got its captions is of no use, and each new run would leave one more.
         if (created?.uri && !httpStatus && (await removeTrack(created.uri)).ok) {
           result.error = { ...result.error, message: `${result.error.message} - the tracks on the video are as they were` }
-        } else if (created) {
+        } else if (created?.uri) {
           const state = httpStatus ? 'is uploaded but may not be showing' : 'may be empty'
           result.error = { ...result.error, message: `${result.error.message} - the new track ${created.uri} ${state}${plan.old ? `, and the old one (${plan.old.uri}) is still there` : ''}, so check the tracks` }
         }

@@ -52,7 +52,7 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {}, made = {} } = {}) {
 }
 
 test('text that is not captions never touches the captions that are there', async () => {
-  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions']) {
+  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions', `<pre>${CUES}</pre>`, `Here are the captions:\n${CUES}`, 'WEBVTT\n\nno cues']) {
     const v = vimeo()
     const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents })
     assert.equal(r.error.code, 'invalid_input')
@@ -61,7 +61,8 @@ test('text that is not captions never touches the captions that are there', asyn
 })
 
 test('captions in either format are captions', async () => {
-  for (const contents of ['1\n00:00:01,000 --> 00:00:02,000\nHi', '1\r\n00:00:01,000-->00:00:02,000\r\nHi', '\uFEFFWEBVTT\n\n00:01.000 --> 00:02.000\nHi']) {
+  for (const contents of ['1\n00:00:01,000 --> 00:00:02,000\nHi', '1\r\n00:00:01,000-->00:00:02,000\r\nHi', '\uFEFFWEBVTT\n\n00:01.000 --> 00:02.000\nHi',
+    'WEBVTT - Lesson 1\nKind: captions\n\nNOTE made by hand\n\nintro\n01:00:01.000 --> 01:00:02.000 line:0\nHi', '00:00:01,000 --> 00:00:02,000\nHi', '\n1\n00:00:01,5 --> 00:00:02,5\nHi']) {
     assert.equal((await vimeo().tools.vimeo_upsert_texttrack({ ...captions, contents })).ok, true, contents)
   }
 })
@@ -105,6 +106,12 @@ test('a new track is asked for once when nobody knows whether it was made', asyn
     assert.match(r.error.message, /may have made a new empty track/)
     assert.equal(v.sent.filter((s) => s.startsWith('POST')).length, 1)
     assert.deepEqual(v.seen(), ['9'])
+  }
+  for (const body of ['', {}]) {
+    const odd = makeTools({ listTextTracks: async () => [track(9)], createTextTrack: async () => body }, { retries: 0 });
+    const said = (await odd.vimeo_upsert_texttrack(captions)).error.message;
+    assert.match(said, /may have made a new empty track/);
+    assert.doesNotMatch(said, /undefined/);
   }
   const busy = vimeo({ fail: { POST: [429] } }) // a clear no
   assert.equal((await busy.tools.vimeo_upsert_texttrack({ ...captions, type: 'Captions' })).data.action, 'replace')
