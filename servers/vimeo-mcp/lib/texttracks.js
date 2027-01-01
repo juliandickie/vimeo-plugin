@@ -12,7 +12,7 @@ export function planTextTrackUpsert (existingTracks, target) {
 export function asVtt (contents) {
   const vtt = /^\s*WEBVTT\b/.test(contents)
     ? contents
-    : 'WEBVTT\n\n' + contents.trimStart().replace(/<\/?font\b[^>]*>/gi, '')
+    : 'WEBVTT\n\n' + contents.trimStart().replace(/<\/?font\b[^>\r\n]*>/gi, '')
       .replace(/(\S[ \t]*(\r\n?|\n))(?=\d+[ \t]*(?:\r\n?|\n).*-->)/g, '$1$2')
   return vtt.replace(/^.*-->.*$/gm, (times) => times.replace(/(:\d\d),(?=\d)/g, '$1.'))
 }

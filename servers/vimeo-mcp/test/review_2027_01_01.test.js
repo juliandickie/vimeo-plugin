@@ -57,7 +57,7 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {} } = {}) {
 }
 
 test('text that is not captions never touches the captions that are there', async () => {
-  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions', `<pre>${CUES}</pre>`, `Here are the captions:\n${CUES}`, 'WEBVTT\n\nno cues']) {
+  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions', `<pre>${CUES}</pre>`, `Here are the captions:\n${CUES}`, 'WEBVTT\n\nno cues', 'WEBVTT\n\n00:01.000 --> 00:02.000\n\n00:02.000 --> 00:03.000\n', CUES.replaceAll('\n', '\r\r\n')]) {
     const v = vimeo()
     const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents })
     assert.equal(r.error.code, 'invalid_input')

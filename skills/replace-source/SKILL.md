@@ -88,9 +88,7 @@ without ready or failed, treat the row as failed with reason "transcode
 timeout - check Vimeo directly".
 
    Whatever the outcome (ready, failed, ok false or timeout), put each saved
-track back with vimeo_upsert_texttrack, with its type, language and name. List
-the tracks again 30 minutes later, put back any that are missing, and tell the
-user what you put back.
+track back with vimeo_upsert_texttrack, with its type, language and name.
 
 8. Write the manifest row back via the Scribe plugin's Sheets tools.
 
@@ -118,4 +116,6 @@ user what you put back.
 and the counts of synced, failed (with reasons), and skipped. Break the
 skipped count into skip-unchanged versus declined-at-the-confirmation-gate so
 the user can see which videos they declined. Never describe a run with any
-failure as clean.
+failure as clean. Say where the saved caption files are, and that Vimeo can
+drop captions minutes after a replace. Ask the user to have the tracks listed
+again after 30 minutes, and put back any that are missing.

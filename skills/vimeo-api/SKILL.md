@@ -30,9 +30,9 @@ uri, language, type, name, active, and link (a URL of the caption file).
 
 - vimeo_upsert_texttrack - args videoId, type (captions or subtitles),
 language (BCP 47), optional name, contents (the raw text of the VTT or SRT file itself, not a file path and not base64).
-SRT is sent as VTT, because Vimeo refuses SRT under most track names. It
-adds the new track hidden, uploads the contents, shows it, and then removes
-the old track of the same language and type. If anything fails before that,
+SRT is sent as VTT, because Vimeo refuses SRT under most track names. To
+replace a track, it adds the new one hidden, uploads the contents, shows it, and
+then removes the old track of the same language and type. If anything fails before that,
 the old captions are still there and showing, and the error says what is left.
 If the error says that Vimeo may have made a new empty track, list the tracks
 before you run it again.

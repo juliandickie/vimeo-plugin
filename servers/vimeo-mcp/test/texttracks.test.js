@@ -40,6 +40,11 @@ test('SRT without empty lines between captions, and with font tags, reads as Vim
   for (const end of ['\n', '\r\n', '\r']) assert.equal(asVtt(srt.replaceAll('\n', end)), 'WEBVTT\n\n' + vtt.slice(8).replaceAll('\n', end))
 })
 
+test('a font tag that is not closed takes no words or times with it', () => {
+  const cues = (time) => `1\n${time}\n<font>Stop</font\n\n2\n${time}\nHere\n`
+  assert.equal(asVtt(cues('00:00:01,000 --> 00:00:02,000')), 'WEBVTT\n\n' + cues('00:00:01.000 --> 00:00:02.000').replace('<font>', ''))
+})
+
 test('VTT text is sent as it is, unless its times are written as in SRT', () => {
   for (const vtt of ['WEBVTT\n\n00:01.000 --> 00:02.000 position:10%,line-left line:10,end\nHi', '\uFEFFWEBVTT - Lesson 1\r\n\r\n00:01.000 --> 00:02.000\r\nHi']) assert.equal(asVtt(vtt), vtt)
   assert.equal(asVtt('WEBVTT\n\n00:00:01,000 --> 00:00:02,000\nHi'), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi')

@@ -85,9 +85,9 @@ export function makeTools (client, opts = {}) {
 
     vimeo_upsert_texttrack: async ({ videoId, type, language, name, contents }) => {
       // A VTT file starts with WEBVTT and an SRT file with its first cue, such as 00:01.000 --> 00:02.000. A web page
-      // can hold such a line further on.
-      if (typeof contents !== 'string' || !/^\uFEFF?\s*(?:WEBVTT\b[\s\S]*?[\r\n]\s*|\d+\s*[\r\n]\s*)?(?:\d+:)?\d\d:\d\d(?:[.,]\d{1,3})?[ \t]*-->[ \t]*(?:\d+:)?\d\d:\d\d/.test(contents)) {
-        return fail(Object.assign(new Error('contents does not start as a VTT or SRT file does - nothing was changed'), { statusCode: 400 }))
+      // can hold such a line further on. Vimeo takes times with no words under them, and shows nothing.
+      if (typeof contents !== 'string' || !/^\uFEFF?\s*(?:WEBVTT\b[\s\S]*?[\r\n]\s*|\d+\s*[\r\n]\s*)?(?:\d+:)?\d\d:\d\d(?:[.,]\d{1,3})?[ \t]*-->[ \t]*(?:\d+:)?\d\d:\d\d/.test(contents) || !/-->.*(?:\r\n?|\n)[ \t]*\S/.test(contents)) {
+        return fail(Object.assign(new Error('contents is not the text of a VTT or SRT file with words in it - nothing was changed'), { statusCode: 400 }))
       }
       // The old track stays, and stays visible, until the new one is up. Every finished step is kept
       // between tries, so a second try never makes a second track or removes another one.

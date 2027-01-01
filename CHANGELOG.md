@@ -12,8 +12,8 @@
   the track ends in `.srt`, so most SRT files failed, after the old captions were deleted.
 - `/vimeo:replace-source` saves the captions first and puts them back, because Vimeo drops them
   when the source is replaced.
-- `vimeo_upsert_texttrack` refuses text that holds no captions, such as a file path or a
-  sign-in page. That used to replace live captions with a success message.
+- `vimeo_upsert_texttrack` refuses text that holds no captions, such as a file path, a
+  sign-in page, or times with no words. That used to replace live captions with a success message.
 - `vimeo_replace_source` and `vimeo_upload_video` take only a full path to a video file that
   can be read, with its ending (such as .mp4) in the name. An unreadable file crashed the server and left an unfinished version on the
   live video, and a relative path could name another file. A file that changes during the
