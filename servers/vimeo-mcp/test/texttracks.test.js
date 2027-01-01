@@ -34,6 +34,12 @@ test('SRT text becomes VTT, and only its times change', () => {
   for (const end of ['\r\n', '\r']) assert.equal(asVtt(srt.replaceAll('\n', end)), 'WEBVTT\n\n' + vtt.slice(8).replaceAll('\n', end))
 })
 
+test('SRT without empty lines between captions, and with font tags, reads as Vimeo reads SRT', () => {
+  const srt = '1\n00:00:01,000 --> 00:00:02,000\n<font color="#ffffff">Tooth</font>\n42\n2\n00:00:02,000 --> 00:00:03,000\nHi\n42\n\n3\n00:00:03,000 --> 00:00:04,000\nBye\n'
+  const vtt = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nTooth\n42\n\n2\n00:00:02.000 --> 00:00:03.000\nHi\n42\n\n3\n00:00:03.000 --> 00:00:04.000\nBye\n'
+  for (const end of ['\n', '\r\n', '\r']) assert.equal(asVtt(srt.replaceAll('\n', end)), 'WEBVTT\n\n' + vtt.slice(8).replaceAll('\n', end))
+})
+
 test('VTT text is sent as it is, unless its times are written as in SRT', () => {
   for (const vtt of ['WEBVTT\n\n00:01.000 --> 00:02.000 position:10%,line-left line:10,end\nHi', '\uFEFFWEBVTT - Lesson 1\r\n\r\n00:01.000 --> 00:02.000\r\nHi']) assert.equal(asVtt(vtt), vtt)
   assert.equal(asVtt('WEBVTT\n\n00:00:01,000 --> 00:00:02,000\nHi'), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi')

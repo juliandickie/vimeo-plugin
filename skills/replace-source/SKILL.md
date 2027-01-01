@@ -8,8 +8,8 @@ argument-hint: "[--filter <substring>]"
 # Vimeo - Replace Source
 
 Destructive. The Vimeo video keeps its ID and URL but the underlying file is
-replaced via a new version. This skill never deletes anything and always
-records the prior state first.
+replaced via a new version. This skill always records the prior state first,
+and puts the captions back after.
 
 ## Steps
 
@@ -71,18 +71,26 @@ but no replace occurred, write that updated row to the manifest via the Scribe
 plugin's Sheets tools, and continue to the next row. Never let a recorded
 prior_version_ref imply a replace happened when it did not.
 
-7. Vimeo drops the captions of a video when its source is replaced, at once or
-minutes later. So first call vimeo_list_texttracks and save the file at each
-track's link. After ready is true, put each one back with
-vimeo_upsert_texttrack, with its type, language and name. List the tracks
-again 30 minutes later, and tell the user about any that are missing.
-Call vimeo_replace_source with videoUri and the full local filePath. If it
+7. Save the captions first, because Vimeo drops them when the source is
+replaced, at once or minutes later. Call vimeo_list_texttracks. For each track
+with active true, save the file at its link and check that it starts with
+WEBVTT. Leave out the automatic ones, whose language contains x-autogen. If a
+track cannot be saved, do not replace that row - set status failed with reason
+"captions could not be saved" and continue. Tell the user about hidden tracks,
+because they are not put back.
+
+   Then call vimeo_replace_source with videoUri and the full local filePath. If it
 returns ok false, do not poll, because the status would describe the old source
 and say ready. Go to step 8 as failed, with the error message. Otherwise poll
 vimeo_get_upload_status every 30 seconds, up to 60 polls (about 30 minutes
 total). Stop as soon as ready is true or failed is true. If 60 polls elapse
 without ready or failed, treat the row as failed with reason "transcode
 timeout - check Vimeo directly".
+
+   Whatever the outcome (ready, failed, ok false or timeout), put each saved
+track back with vimeo_upsert_texttrack, with its type, language and name. List
+the tracks again 30 minutes later, put back any that are missing, and tell the
+user what you put back.
 
 8. Write the manifest row back via the Scribe plugin's Sheets tools.
 
