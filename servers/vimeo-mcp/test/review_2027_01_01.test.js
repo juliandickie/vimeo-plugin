@@ -21,7 +21,7 @@ const track = (id, more) => ({ uri: `/videos/1/texttracks/${id}`, language: 'en'
 
 // A Vimeo that keeps its text tracks. `fail` gives the statuses that the next calls of a method answer
 // with. `lost` does the same after the work is done, like an answer that got lost.
-function vimeo ({ tracks = [track(9)], fail = {}, lost = {}, made = {} } = {}) {
+function vimeo ({ tracks = [track(9)], fail = {}, lost = {} } = {}) {
   const v = { tracks: tracks.map((t) => ({ ...t })), sent: [], next: 10 }
   const find = (o) => v.tracks.find((t) => t.uri === o.path)
   const api = {
@@ -38,8 +38,13 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {}, made = {} } = {}) {
         for (const t of v.tracks) if (t.language === find(o).language && t.type === find(o).type) t.active = t === find(o)
         return cb(null, {}, 200, {})
       }
-      if (o.method === 'PUT') { v.tracks.find((t) => t.link === `https://${o.hostname}/${o.path}`).contents = o.body; return cb(null, {}, 200, {}) }
-      const fresh = track(v.next++, { active: made.active ?? true, ...o.query, link: `https://captions.cloud.vimeo.com/${v.next}` })
+      if (o.method === 'PUT') {
+        const t = v.tracks.find((t) => t.link === `https://${o.hostname}/${o.path}`)
+        if (!/^\s*WEBVTT\b/.test(o.body) && !/\.srt$/i.test(t.name)) return cb(new Error('Unable to parse captions'), null, 400, {})
+        t.contents = o.body
+        return cb(null, {}, 200, {})
+      }
+      const fresh = track(v.next++, { active: true, ...o.query, link: `https://captions.cloud.vimeo.com/${v.next}` })
       v.tracks.push(fresh)
       cb(null, { ...fresh }, 201, {})
     },
@@ -52,7 +57,7 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {}, made = {} } = {}) {
 }
 
 test('text that is not captions never touches the captions that are there', async () => {
-  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions', `<pre>${CUES}</pre>`, `Here are the captions:\n${CUES}`, 'WEBVTT\n\nno cues']) {
+  for (const contents of ['', '  \n', undefined, 'WEBVTT', '/tmp/course/en.vtt', '<html>Sign in</html>', '<html><!-- Tag Manager --><title>Sign in</title></html>', 'Settings --> Captions', `<pre>${CUES}</pre>`, `Here are the captions:\n${CUES}`, 'WEBVTT\n\nno cues', 'WEBVTT\n\n00:01.000 --> 00:02.000\n\n00:02.000 --> 00:03.000\n', CUES.replaceAll('\n', '\r\r\n')]) {
     const v = vimeo()
     const r = await v.tools.vimeo_upsert_texttrack({ ...captions, contents })
     assert.equal(r.error.code, 'invalid_input')
@@ -67,14 +72,18 @@ test('captions in either format are captions', async () => {
   }
 })
 
-test('a first track shows, also when Vimeo makes it hidden, and a given name is used', async () => {
-  for (const active of [undefined, false]) {
-    const v = vimeo({ tracks: [], made: { active } })
-    const r = await v.tools.vimeo_upsert_texttrack({ ...captions, name: 'English (CC)' })
-    assert.deepEqual([r.data.action, r.data.note], ['create', undefined])
-    assert.deepEqual(v.tracks.map((t) => [t.name, t.active, t.contents]), [['English (CC)', true, CUES]])
-    assert.equal(v.sent.some((s) => s.startsWith('PATCH')), active === false)
-  }
+test('a first track shows, and a given name is used', async () => {
+  const v = vimeo({ tracks: [] })
+  const r = await v.tools.vimeo_upsert_texttrack({ ...captions, name: 'English (CC)' })
+  assert.deepEqual([r.data.action, r.data.note], ['create', undefined])
+  assert.deepEqual(v.tracks.map((t) => [t.name, t.active, t.contents]), [['English (CC)', true, CUES]])
+})
+
+test('a first track whose answer got lost does not hide the captions of the next run', async () => {
+  const v = vimeo({ tracks: [], lost: { POST: [503] } })
+  assert.equal((await v.tools.vimeo_upsert_texttrack(captions)).ok, false)
+  assert.equal((await v.tools.vimeo_upsert_texttrack(captions)).data.note, undefined)
+  assert.deepEqual(v.tracks.map((t) => [t.active, t.contents]), [[true, CUES]])
 })
 
 test('new captions take over from the old ones, with their name', async () => {

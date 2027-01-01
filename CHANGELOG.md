@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
 
 - `vimeo_upsert_texttrack` puts the new captions up before it takes the old ones away. It used
   to delete first, so any failure after that left the video with no captions, and a second try
@@ -8,8 +8,12 @@
   hidden, filled, shown, and only then is the old one removed. It keeps the old name. If Vimeo
   will not remove the old track, the result says so in `note`, and the new captions are live.
   Removing it needs the `delete` scope on the token.
-- `vimeo_upsert_texttrack` refuses text that holds no captions, such as a file path or a
-  sign-in page. That used to replace live captions with a success message.
+- `vimeo_upsert_texttrack` sends SRT captions as VTT. Vimeo refuses SRT text unless the name of
+  the track ends in `.srt`, so most SRT files failed, after the old captions were deleted.
+- `/vimeo:replace-source` saves the captions first and puts them back, because Vimeo drops them
+  when the source is replaced.
+- `vimeo_upsert_texttrack` refuses text that holds no captions, such as a file path, a
+  sign-in page, or times with no words. That used to replace live captions with a success message.
 - `vimeo_replace_source` and `vimeo_upload_video` take only a full path to a video file that
   can be read, with its ending (such as .mp4) in the name. An unreadable file crashed the server and left an unfinished version on the
   live video, and a relative path could name another file. A file that changes during the
