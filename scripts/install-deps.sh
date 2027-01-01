@@ -10,6 +10,16 @@ DEST="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/vimeo}/vimeo-mcp"
 
 mkdir -p "$DEST/lib"
 
+# Two sessions that start together must not install into the same folder. A lock older
+# than ten minutes was left by a session that was killed.
+LOCK="${DEST%/vimeo-mcp}/.install.lock"
+if [ -n "$(find "$LOCK" -prune -mmin +10 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null || true; fi
+if ! mkdir "$LOCK" 2>/dev/null && [ -d "$LOCK" ]; then
+  echo "vimeo-mcp: another session is installing. If none is, remove $LOCK and open the session again" >&2
+  exit 0
+fi
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+
 # Always sync the runtime source (not node_modules, not tests) so a plugin
 # update is reflected on the next session start.
 cp "$SRC/index.js" "$DEST/index.js"
@@ -22,7 +32,7 @@ if ! diff -q "$SRC/package.json" "$DEST/.package.json.upstream" >/dev/null 2>&1 
    || ! diff -q "$SRC/package-lock.json" "$DEST/package-lock.json" >/dev/null 2>&1 \
    || [ ! -d "$DEST/node_modules" ]; then
   cp "$SRC/package.json" "$DEST/package.json"
-  cp "$SRC/package.json" "$DEST/.package.json.upstream"
+  rm -f "$DEST/.package.json.upstream" # back only after npm ci has worked, so a killed install is done again
   cp "$SRC/package-lock.json" "$DEST/package-lock.json"
   # The data dir carries no test/ dir, and bare `node --test` with zero test
   # files exits 0 - so neutralize the test script here, or `npm test` run at
@@ -34,4 +44,5 @@ if ! diff -q "$SRC/package.json" "$DEST/.package.json.upstream" >/dev/null 2>&1 
     echo "vimeo-mcp dependency install failed; the Vimeo MCP server will be unavailable this session - re-open the session to retry" >&2
     exit 0
   }
+  cp "$SRC/package.json" "$DEST/.package.json.upstream"
 fi

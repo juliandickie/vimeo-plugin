@@ -71,7 +71,9 @@ but no replace occurred, write that updated row to the manifest via the Scribe
 plugin's Sheets tools, and continue to the next row. Never let a recorded
 prior_version_ref imply a replace happened when it did not.
 
-7. Call vimeo_replace_source with videoUri and the local filePath. Then poll
+7. Call vimeo_replace_source with videoUri and the full local filePath. If it
+returns ok false, do not poll, because the status would describe the old source
+and say ready. Go to step 8 as failed, with the error message. Otherwise poll
 vimeo_get_upload_status every 30 seconds, up to 60 polls (about 30 minutes
 total). Stop as soon as ready is true or failed is true. If 60 polls elapse
 without ready or failed, treat the row as failed with reason "transcode
@@ -93,8 +95,9 @@ timeout - check Vimeo directly".
    - failed, upload_interrupted, or transcode timeout - set status failed with
    the reason (include the uploadStatus and transcodeStatus strings from
    vimeo_get_upload_status when available), leave prior_version_ref intact, and
-   tell the user the original Vimeo source was not finalized over and the
-   recorded prior_version_ref uri can be used to retrieve it.
+   tell the user to look at the video and its versions in Vimeo, because a
+   broken upload can leave an unfinished version there. The recorded
+   prior_version_ref uri can be used to go back to the earlier source.
 
    Continue to the next row. Never abort the whole run on a single failure.
 

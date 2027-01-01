@@ -17,6 +17,8 @@ non-mutating call confirms the token works but does not enumerate granted
 scopes, so it cannot prove the write scopes are present. Tell the user the
 token must have all of these scopes - public, private, edit, upload,
 video_files - and ask them to confirm that in their Vimeo app settings.
+The delete scope is optional. Without it captions still update, but each
+update leaves the old track on the video, hidden.
 State plainly that if a write scope (edit, upload, video_files) is missing
 it will surface as an auth_scope error on the first sync, not now. A
 missing write scope surfaces as an auth_scope error at the first write,

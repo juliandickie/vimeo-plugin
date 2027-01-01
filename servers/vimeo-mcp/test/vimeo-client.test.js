@@ -1,6 +1,14 @@
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { VimeoClient } from '../lib/vimeo-client.js'
+
+const dir = mkdtempSync(join(tmpdir(), 'vimeo-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+const MP4 = join(dir, 'new.mp4')
+writeFileSync(MP4, 'video')
 
 function fakeFactory (recorder) {
   return () => ({
@@ -51,7 +59,7 @@ test('createTextTrack returns uri and link', async () => {
 
 test('replaceSource resolves with the video uri', async () => {
   const c = new VimeoClient({ accessToken: 't' }, fakeFactory([]))
-  const uri = await c.replaceSource('/tmp/v.mp4', '/videos/123')
+  const uri = await c.replaceSource(MP4, '/videos/123')
   assert.equal(uri, '/videos/123')
 })
 
@@ -130,7 +138,7 @@ test('uploadTextTrackFile rejects with statusCode 400 for empty contents', async
 test('listVersions returns the data array', async () => {
   const c = new VimeoClient({ accessToken: 't' }, () => ({
     request (o, cb) {
-      if (o.method === 'GET' && o.path === '/videos/123/versions?fields=uri,filename,created_time,filesize') {
+      if (o.method === 'GET' && o.path === '/videos/123/versions?fields=uri,filename,created_time,filesize&per_page=100') {
         return cb(null, { data: [{ uri: '/videos/123/versions/9', filename: 'rev2.mp4', created_time: '2026-01-01T00:00:00+00:00', filesize: 4025322521 }] }, 200, {})
       }
       return cb(null, {}, 200, {})
@@ -151,9 +159,9 @@ test('uploadVideo resolves the uri from the upload complete callback and passes 
     }
   }
   const c = new VimeoClient({ accessToken: 't' }, () => fake)
-  const uri = await c.uploadVideo('/tmp/new.mp4', { name: 'Course Intro', description: 'Module 1' })
+  const uri = await c.uploadVideo(MP4, { name: 'Course Intro', description: 'Module 1' })
   assert.equal(uri, '/videos/987654')
-  assert.equal(calls[0].file, '/tmp/new.mp4')
+  assert.equal(calls[0].file, MP4)
   assert.deepEqual(calls[0].params, { name: 'Course Intro', description: 'Module 1' })
 })
 
@@ -167,7 +175,7 @@ test('uploadVideo omits undefined params and rejects on error callback', async (
   }
   const c = new VimeoClient({ accessToken: 't' }, () => fake)
   await assert.rejects(
-    () => c.uploadVideo('/tmp/new.mp4', { name: 'Only Name' }),
+    () => c.uploadVideo(MP4, { name: 'Only Name' }),
     (e) => e.message === 'tus exploded'
   )
 })
@@ -257,7 +265,7 @@ test('replaceSource rejects a videoUri outside /videos/{id} with statusCode 400'
   const c = new VimeoClient({ accessToken: 't' }, () => fake)
   for (const bad of ['/me/videos/123', '/videos/123/versions/9', 'videos/123', '123', '']) {
     assert.throws(
-      () => c.replaceSource('/tmp/v.mp4', bad),
+      () => c.replaceSource(MP4, bad),
       (e) => e.statusCode === 400 && /videoUri has an unexpected shape/.test(e.message)
     )
   }

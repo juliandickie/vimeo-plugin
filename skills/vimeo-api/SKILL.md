@@ -21,7 +21,7 @@ then a 1Password secret reference via the op CLI, then
 error means none of the three is configured - route the user to
 /vimeo:setup.
 
-- vimeo_get_video - args videoId. Returns uri, name, description, upload.status, transcode.status. Note the uri here is the video's own uri, not a version pointer - it is not a recovery anchor for source replace.
+- vimeo_get_video - args videoId. Returns uri, name, description, language (the spoken language, when it is set), upload.status, transcode.status. Note the uri here is the video's own uri, not a version pointer - it is not a recovery anchor for source replace.
 
 - vimeo_list_versions - args videoId. Read-only. Returns the full array of source versions, each with its own uri (a real restorable pointer like /videos/123/versions/9, distinct from the video uri), filename, created_time, filesize. The API does NOT guarantee sort order - callers must NOT assume the first element is the most recent. Before a source replace, sort all returned entries by created_time descending, build a compact snapshot of every entry as "uri|filename|created_time" (all of them, sorted newest first), and record that complete snapshot as the prior_version_ref recovery anchor. The primary pointer (genuine prior source) is the entry with the maximum created_time, never data[0] or any other array-index assumption.
 
@@ -30,9 +30,15 @@ uri, language, type, active.
 
 - vimeo_upsert_texttrack - args videoId, type (captions or subtitles),
 language (BCP 47), optional name, contents (the raw text of the VTT or SRT file itself, not a file path and not base64). It
-lists tracks, deletes the existing same-language same-type track if present,
-creates a fresh track, and uploads the contents. Idempotent at the workflow
-level via the manifest hash, not inside the tool.
+adds the new track hidden, uploads the contents, shows it, and then removes
+the old track of the same language and type. If anything fails before that,
+the old captions are still there and showing, and the error says what is left.
+If the error says that Vimeo may have made a new empty track, list the tracks
+before you run it again.
+A note in the result means the new captions are up and something is left to
+tell the user, for example an old track that Vimeo would not remove (that
+needs a token with the delete scope). Idempotent at the workflow level via the
+manifest hash, not inside the tool.
 
 - vimeo_delete_texttrack - args trackUri. Only used during explicit
 reconciliation of a removed language.
@@ -40,12 +46,12 @@ reconciliation of a removed language.
 - vimeo_update_video_metadata - args videoId, optional name, optional
 description.
 
-- vimeo_replace_source - args videoUri (like /videos/123), filePath (a local
-path already downloaded via Scribe). Creates a new version and performs a
+- vimeo_replace_source - args videoUri (like /videos/123), filePath (the full local
+path of a video file already downloaded via Scribe). Creates a new version and performs a
 resumable upload. Destructive. Only call after the double-confirmation gate
 and after the prior version reference is written to the manifest.
 
-- vimeo_upload_video - args filePath (local path already downloaded via
+- vimeo_upload_video - args filePath (full local path already downloaded via
 Scribe), name, optional description. Creates a brand new video via resumable
 tus and returns uri plus videoId. Deliberately NOT auto-retried - a
 timed-out call may still have created the video, so the workflow writes

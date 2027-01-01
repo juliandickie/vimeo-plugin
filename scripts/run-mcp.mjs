@@ -19,6 +19,7 @@
 
 import { spawn as realSpawn } from 'node:child_process'
 import { existsSync as realExistsSync, realpathSync } from 'node:fs'
+import { constants } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { makeExecOp, makeReadConfigFile, resolveToken } from './resolve-token.mjs'
@@ -78,8 +79,12 @@ export async function main (deps = {}) {
     exit(1)
   })
 
-  child.on('exit', (code) => {
-    exit(code == null ? 0 : code)
+  // Signals are not passed on. The server ends by itself when its stdin closes, after it has
+  // finished an upload, and a replace that is cut off leaves an unfinished version on a live video.
+
+  // A killed server has no exit code. 0 would read as a clean end.
+  child.on('exit', (code, signal) => {
+    exit(code ?? 128 + (constants.signals[signal] ?? 0))
   })
 
   return child

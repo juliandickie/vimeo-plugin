@@ -12,7 +12,8 @@ read/write are delegated entirely to it. Without the Scribe plugin installed
 and authenticated for Google Drive and Sheets, none of the workflows can run.
 
 - A Vimeo personal access token with scopes public private edit upload
-video_files, supplied one of three ways - the Vimeo Access Token config
+video_files (and optionally delete, to remove the old caption track after an update),
+supplied one of three ways - the Vimeo Access Token config
 field, a 1Password secret reference (op://...) in the 1Password Secret
 Reference config field (needs the op CLI; with multiple 1Password accounts
 also set the 1Password Account config field), or

@@ -26,10 +26,11 @@ export function classifyVimeoError (err) {
   if (status && status >= 500 && status <= 599) {
     return { code: ERROR_CODES.TRANSIENT, status, message }
   }
-  if (!status && /scope|insufficient/i.test(message)) {
+  if (!status && /scope|insufficient|access token/i.test(message)) {
     return { code: ERROR_CODES.AUTH_SCOPE, status, message }
   }
-  if (/tus|upload|stream|ECONNRESET|ETIMEDOUT/i.test(message)) {
+  // "Unable to initiate" is a refusal before the first byte, and not an upload that broke off.
+  if (/\btus\b|upload|stream|ECONNRESET|ETIMEDOUT/i.test(message) && !/unable to initiate/i.test(message)) {
     return { code: ERROR_CODES.UPLOAD_INTERRUPTED, status, message }
   }
   return { code: ERROR_CODES.UNKNOWN, status, message }
