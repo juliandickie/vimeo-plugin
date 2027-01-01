@@ -29,7 +29,8 @@ error means none of the three is configured - route the user to
 uri, language, type, active.
 
 - vimeo_upsert_texttrack - args videoId, type (captions or subtitles),
-language (BCP 47), optional name, contents (the raw text of the VTT or SRT file itself, not a file path and not base64). It
+language (BCP 47), optional name, contents (the raw text of the VTT or SRT file itself, not a file path and not base64).
+SRT is sent as VTT, because Vimeo refuses SRT under most track names. It
 adds the new track hidden, uploads the contents, shows it, and then removes
 the old track of the same language and type. If anything fails before that,
 the old captions are still there and showing, and the error says what is left.

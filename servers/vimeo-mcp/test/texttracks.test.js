@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planTextTrackUpsert } from '../lib/texttracks.js'
+import { asVtt, planTextTrackUpsert } from '../lib/texttracks.js'
 
 test('no existing tracks means create', () => {
   const r = planTextTrackUpsert([], { type: 'captions', language: 'en' })
@@ -24,4 +24,16 @@ test('the track that viewers see is the one to replace, and only one of the same
   const tracks = [at('subtitles', { type: 'subtitles' }), at('draft', { active: false }), at('live', { active: true })]
   assert.equal(planTextTrackUpsert(tracks, { type: 'captions', language: 'en-us' }).old.uri, 'live')
   assert.equal(planTextTrackUpsert(tracks.slice(0, 1), { type: 'captions', language: 'en-US' }).action, 'create')
+})
+
+test('SRT text becomes VTT, and only its times change', () => {
+  const srt = '1\n00:00:01,000 --> 00:00:02,500\nAt 10:30,5 a gap of 0,5 mm\n\n2\n01:00:03,000-->01:00:04,000\nHi\n'
+  const vtt = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.500\nAt 10:30,5 a gap of 0,5 mm\n\n2\n01:00:03.000-->01:00:04.000\nHi\n'
+  assert.equal(asVtt(srt), vtt)
+  assert.equal(asVtt('\uFEFF\n' + srt), vtt)
+  for (const end of ['\r\n', '\r']) assert.equal(asVtt(srt.replaceAll('\n', end)), 'WEBVTT\n\n' + vtt.slice(8).replaceAll('\n', end))
+})
+
+test('VTT text is sent as it is', () => {
+  for (const vtt of ['WEBVTT\n\n00:01.000 --> 00:02.000 position:10%,line-left\nHi', '\uFEFFWEBVTT - Lesson 1\r\n\r\n00:01.000 --> 00:02.000\r\nHi']) assert.equal(asVtt(vtt), vtt)
 })

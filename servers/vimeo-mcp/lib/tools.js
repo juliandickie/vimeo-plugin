@@ -1,5 +1,5 @@
 import { classifyVimeoError, ERROR_CODES } from './errors.js'
-import { planTextTrackUpsert } from './texttracks.js'
+import { asVtt, planTextTrackUpsert } from './texttracks.js'
 import { interpretUploadStatus } from './status.js'
 
 const RETRYABLE = new Set([ERROR_CODES.TRANSIENT, ERROR_CODES.RATE_LIMITED])
@@ -104,7 +104,7 @@ export function makeTools (client, opts = {}) {
           throw Object.assign(new Error(`texttrack create response missing upload link${created?.uri ? '' : ' - Vimeo may have made a new empty track, so check the tracks'}`), { statusCode: 400 })
         }
         if (!httpStatus) {
-          const code = await client.uploadTextTrackFile(created.link, contents)
+          const code = await client.uploadTextTrackFile(created.link, asVtt(contents))
           if (typeof code !== 'number' || code < 200 || code >= 300) {
             throw Object.assign(new Error(`texttrack upload returned HTTP ${code}`), { statusCode: code })
           }

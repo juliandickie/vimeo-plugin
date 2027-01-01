@@ -38,7 +38,12 @@ function vimeo ({ tracks = [track(9)], fail = {}, lost = {}, made = {} } = {}) {
         for (const t of v.tracks) if (t.language === find(o).language && t.type === find(o).type) t.active = t === find(o)
         return cb(null, {}, 200, {})
       }
-      if (o.method === 'PUT') { v.tracks.find((t) => t.link === `https://${o.hostname}/${o.path}`).contents = o.body; return cb(null, {}, 200, {}) }
+      if (o.method === 'PUT') {
+        const t = v.tracks.find((t) => t.link === `https://${o.hostname}/${o.path}`)
+        if (!/^\s*WEBVTT\b/.test(o.body) && !/\.srt$/i.test(t.name)) return cb(new Error('Unable to parse captions'), null, 400, {})
+        t.contents = o.body
+        return cb(null, {}, 200, {})
+      }
       const fresh = track(v.next++, { active: made.active ?? true, ...o.query, link: `https://captions.cloud.vimeo.com/${v.next}` })
       v.tracks.push(fresh)
       cb(null, { ...fresh }, 201, {})
