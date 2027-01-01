@@ -91,11 +91,11 @@ export function makeTools (client, opts = {}) {
       }
       // The old track stays, and stays visible, until the new one is up. Every finished step is kept
       // between tries, so a second try never makes a second track or removes another one.
-      let plan, created, httpStatus, shown
+      let plan, created, httpStatus
       const result = await run(async () => {
         plan ??= planTextTrackUpsert(await client.listTextTracks(videoId), { type, language })
         const { old } = plan
-        created ??= await client.createTextTrack(videoId, { type, language, name: name ?? old?.name, active: old ? false : undefined }).catch((err) => {
+        created ??= await client.createTextTrack(videoId, { type, language, name: name ?? old?.name, active: !old }).catch((err) => {
           if (err.statusCode >= 400 && err.statusCode < 500) throw err
           // Vimeo may have made the track, so asking again could make a second one.
           throw Object.assign(new Error(`${err.message} - Vimeo may have made a new empty track, so check the tracks before you try again. No other track was changed`), { statusCode: err.statusCode, once: true })
@@ -110,10 +110,7 @@ export function makeTools (client, opts = {}) {
           }
           httpStatus = code
         }
-        if (!shown && (old ? old.active !== false : created.active === false)) {
-          await client.showTextTrack(created.uri)
-          shown = true
-        }
+        if (old && old.active !== false) await client.showTextTrack(created.uri)
         return { action: plan.action, trackUri: created.uri, httpStatus }
       })
       if (!result.ok) {

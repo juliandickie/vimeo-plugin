@@ -71,7 +71,12 @@ but no replace occurred, write that updated row to the manifest via the Scribe
 plugin's Sheets tools, and continue to the next row. Never let a recorded
 prior_version_ref imply a replace happened when it did not.
 
-7. Call vimeo_replace_source with videoUri and the full local filePath. If it
+7. Vimeo drops the captions of a video when its source is replaced, at once or
+minutes later. So first call vimeo_list_texttracks and save the file at each
+track's link. After ready is true, put each one back with
+vimeo_upsert_texttrack, with its type, language and name. List the tracks
+again 30 minutes later, and tell the user about any that are missing.
+Call vimeo_replace_source with videoUri and the full local filePath. If it
 returns ok false, do not poll, because the status would describe the old source
 and say ready. Go to step 8 as failed, with the error message. Otherwise poll
 vimeo_get_upload_status every 30 seconds, up to 60 polls (about 30 minutes

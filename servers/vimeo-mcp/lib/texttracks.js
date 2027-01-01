@@ -9,7 +9,6 @@ export function planTextTrackUpsert (existingTracks, target) {
 
 // Vimeo reads text as SRT only when the track's name ends in .srt, and takes VTT under any name.
 export function asVtt (contents) {
-  if (/^\s*WEBVTT\b/.test(contents)) return contents
-  const cues = contents.trimStart().replace(/^.*-->.*$/gm, (times) => times.replace(/(:\d\d),/g, '$1.'))
-  return `WEBVTT\n\n${cues}`
+  const vtt = /^\s*WEBVTT\b/.test(contents) ? contents : `WEBVTT\n\n${contents.trimStart()}`
+  return vtt.replace(/^.*-->.*$/gm, (times) => times.replace(/(:\d\d),(?=\d)/g, '$1.'))
 }

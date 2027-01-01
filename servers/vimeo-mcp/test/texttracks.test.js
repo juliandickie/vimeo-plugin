@@ -34,6 +34,7 @@ test('SRT text becomes VTT, and only its times change', () => {
   for (const end of ['\r\n', '\r']) assert.equal(asVtt(srt.replaceAll('\n', end)), 'WEBVTT\n\n' + vtt.slice(8).replaceAll('\n', end))
 })
 
-test('VTT text is sent as it is', () => {
-  for (const vtt of ['WEBVTT\n\n00:01.000 --> 00:02.000 position:10%,line-left\nHi', '\uFEFFWEBVTT - Lesson 1\r\n\r\n00:01.000 --> 00:02.000\r\nHi']) assert.equal(asVtt(vtt), vtt)
+test('VTT text is sent as it is, unless its times are written as in SRT', () => {
+  for (const vtt of ['WEBVTT\n\n00:01.000 --> 00:02.000 position:10%,line-left line:10,end\nHi', '\uFEFFWEBVTT - Lesson 1\r\n\r\n00:01.000 --> 00:02.000\r\nHi']) assert.equal(asVtt(vtt), vtt)
+  assert.equal(asVtt('WEBVTT\n\n00:00:01,000 --> 00:00:02,000\nHi'), 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi')
 })
